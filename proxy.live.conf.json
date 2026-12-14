@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "https://hospital.13-200-245-127.sslip.io",
+    "secure": true,
+    "changeOrigin": true
+  },
+  "/connect": {
+    "target": "https://hospital.13-200-245-127.sslip.io",
+    "secure": true,
+    "changeOrigin": true
+  }
+}

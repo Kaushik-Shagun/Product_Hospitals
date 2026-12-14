@@ -1,0 +1,78 @@
+name: Web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@kaushik-shagun"
+      - run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      - name: Test
+        run: |
+          node -e "const a=require('./angular.json');for(const [n,p] of Object.entries(a.projects)){if(p.architect&&p.architect.test)console.log(n+' '+p.root)}" | while read -r name root; do
+            if find "$root" -name '*.spec.ts' -not -path '*/node_modules/*' | grep -q .; then
+              npx ng test "$name" --watch=false < /dev/null
+            fi
+          done
+      - name: Build
+        run: |
+          for app in hospital-shell wards admissions ward-round nursing hospital-reports; do
+            npx ng build "$app"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: test
+    env:
+      TARGET: ${{ secrets.TEST_SERVER_USER }}@${{ secrets.TEST_SERVER_HOST }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - name: SSH key
+        env:
+          SSH_KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.TEST_SERVER_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy
+        run: |
+          for app in hospital-shell wards admissions ward-round nursing hospital-reports; do
+            rsync -az --delete -e "ssh -o BatchMode=yes" "dist/$app/browser/" "$TARGET:/opt/hms/web/apps/$app/"
+            echo "$app deployed"
+          done

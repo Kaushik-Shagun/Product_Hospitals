@@ -1,0 +1,508 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "packageManager": "npm"
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "hospital-shell": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Shell",
+      "sourceRoot": "Shell/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Shell/src/main.ts",
+            "tsConfig": "Shell/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Shell/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Shell/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "hospital-shell:build:production"
+            },
+            "development": {
+              "buildTarget": "hospital-shell:build:development"
+            },
+            "live": {
+              "buildTarget": "hospital-shell:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4600,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    },
+    "wards": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Modules/Wards",
+      "sourceRoot": "Modules/Wards/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Modules/Wards/src/main.ts",
+            "tsConfig": "Modules/Wards/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Modules/Wards/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Modules/Wards/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/wards/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "wards:build:production"
+            },
+            "development": {
+              "buildTarget": "wards:build:development"
+            },
+            "live": {
+              "buildTarget": "wards:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4601,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    },
+    "admissions": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Modules/Admissions",
+      "sourceRoot": "Modules/Admissions/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Modules/Admissions/src/main.ts",
+            "tsConfig": "Modules/Admissions/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Modules/Admissions/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Modules/Admissions/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/admissions/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "admissions:build:production"
+            },
+            "development": {
+              "buildTarget": "admissions:build:development"
+            },
+            "live": {
+              "buildTarget": "admissions:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4602,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    },
+    "ward-round": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Modules/WardRound",
+      "sourceRoot": "Modules/WardRound/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Modules/WardRound/src/main.ts",
+            "tsConfig": "Modules/WardRound/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Modules/WardRound/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Modules/WardRound/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/ward-round/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "ward-round:build:production"
+            },
+            "development": {
+              "buildTarget": "ward-round:build:development"
+            },
+            "live": {
+              "buildTarget": "ward-round:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4603,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    },
+    "nursing": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Modules/Nursing",
+      "sourceRoot": "Modules/Nursing/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Modules/Nursing/src/main.ts",
+            "tsConfig": "Modules/Nursing/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Modules/Nursing/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Modules/Nursing/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/nursing/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "nursing:build:production"
+            },
+            "development": {
+              "buildTarget": "nursing:build:development"
+            },
+            "live": {
+              "buildTarget": "nursing:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4604,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    },
+    "hospital-reports": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "Modules/Reports",
+      "sourceRoot": "Modules/Reports/src",
+      "prefix": "hms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "Modules/Reports/src/main.ts",
+            "tsConfig": "Modules/Reports/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "Modules/Reports/public"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/@kaushik-shagun/hms-ui/brand",
+                "output": "brand"
+              }
+            ],
+            "styles": [
+              "node_modules/@kaushik-shagun/hms-ui/styles/base.scss",
+              "Modules/Reports/src/styles.scss"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "baseHref": "/hospital-reports/"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "hospital-reports:build:production"
+            },
+            "development": {
+              "buildTarget": "hospital-reports:build:development"
+            },
+            "live": {
+              "buildTarget": "hospital-reports:build:development",
+              "proxyConfig": "proxy.live.conf.json"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4605,
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    }
+  }
+}

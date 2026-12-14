@@ -1,0 +1,44 @@
+{
+  "name": "product-hospitals",
+  "version": "0.0.0",
+  "scripts": {
+    "ng": "ng",
+    "build:all": "node scripts/build-all.mjs",
+    "start:shell": "ng serve hospital-shell",
+    "start:shell:live": "ng serve hospital-shell --configuration live",
+    "start:wards": "ng serve wards",
+    "start:wards:live": "ng serve wards --configuration live",
+    "start:admissions": "ng serve admissions",
+    "start:admissions:live": "ng serve admissions --configuration live",
+    "start:ward-round": "ng serve ward-round",
+    "start:ward-round:live": "ng serve ward-round --configuration live",
+    "start:nursing": "ng serve nursing",
+    "start:nursing:live": "ng serve nursing --configuration live",
+    "start:hospital-reports": "ng serve hospital-reports",
+    "start:hospital-reports:live": "ng serve hospital-reports --configuration live"
+  },
+  "private": true,
+  "packageManager": "npm@11.21.3",
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@kaushik-shagun/hms-core": "^0.7.0",
+    "@kaushik-shagun/hms-ui": "^0.7.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@types/node": "^22.12.0",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0"
+  }
+}

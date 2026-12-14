@@ -1,0 +1,54 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "strict": true
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true
+  },
+  "files": [],
+  "references": [
+    {
+      "path": "./Shell/tsconfig.app.json"
+    },
+    {
+      "path": "./Shell/tsconfig.spec.json"
+    },
+    {
+      "path": "./Modules/Wards/tsconfig.app.json"
+    },
+    {
+      "path": "./Modules/Wards/tsconfig.spec.json"
+    },
+    {
+      "path": "./Modules/Admissions/tsconfig.app.json"
+    },
+    {
+      "path": "./Modules/Admissions/tsconfig.spec.json"
+    },
+    {
+      "path": "./Modules/WardRound/tsconfig.app.json"
+    },
+    {
+      "path": "./Modules/WardRound/tsconfig.spec.json"
+    },
+    {
+      "path": "./Modules/Nursing/tsconfig.app.json"
+    },
+    {
+      "path": "./Modules/Nursing/tsconfig.spec.json"
+    }
+  ]
+}
