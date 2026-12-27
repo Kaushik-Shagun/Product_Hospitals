@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { FormsModule } from '@angular/forms';
 import { BrandTile } from '@kaushik-shagun/hms-ui';
 import { appUrl, AuthService, BrandService, CodeChannel, CodeMethod, CodeSent, PORTAL_LABELS, PORTAL_SHELLS } from '@kaushik-shagun/hms-core';
+import { LoginFrame } from './login-frame';
 
 const CHANNEL_TEXT: Record<CodeChannel, string> = { Sms: 'SMS', Email: 'email' };
 
@@ -10,13 +11,16 @@ type Step = 'password' | 'otp' | 'change-password';
 @Component({
   selector: 'hms-login',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, BrandTile],
+  imports: [FormsModule, BrandTile, LoginFrame],
   template: `
-    <div class="stage">
-    <section class="card">
+    <hms-login-frame [kind]="portal">
       <div class="mark"><hms-brand-tile /></div>
       <h1>{{ heading() }}</h1>
-      <p class="lead">Welcome back. Sign in to continue.</p>
+      @if (step() === 'password') {
+        <p class="lead">Use the email or mobile your administrator registered.</p>
+      } @else {
+        <p class="lead">One more step to keep the account safe.</p>
+      }
 
       @if (notice()) {
         <p class="notice" role="status">{{ notice() }}</p>
@@ -31,10 +35,19 @@ type Step = 'password' | 'otp' | 'change-password';
             <label>Email or mobile
               <input name="userName" [(ngModel)]="userName" autocomplete="username" required autofocus />
             </label>
-            <label>Password
-              <input name="password" type="password" [(ngModel)]="password" autocomplete="current-password" required />
-            </label>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <div class="secret">
+                <input id="login-password" name="password" [type]="showPassword() ? 'text' : 'password'" [(ngModel)]="password" autocomplete="current-password" required
+                  (keydown)="checkCaps($event)" (keyup)="checkCaps($event)" (blur)="capsOn.set(false)" />
+                <button type="button" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" (click)="showPassword.set(!showPassword())">{{ showPassword() ? 'Hide' : 'Show' }}</button>
+              </div>
+              @if (capsOn()) {
+                <p class="caps" role="status">Caps Lock is on.</p>
+              }
+            </div>
             <button type="submit" [disabled]="busy() || !userName || !password">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+            <p class="hint">Forgot your password? Ask your administrator to reset it.</p>
           </form>
         }
         @case ('otp') {
@@ -45,7 +58,7 @@ type Step = 'password' | 'otp' | 'change-password';
               <p class="hint">We sent a 6-digit code by {{ channelText(s.sentBy) }} to <strong>{{ s.sentTo }}</strong>.</p>
             }
             <label>{{ method() === 'app' ? 'Code from the app' : 'One-time code' }}
-              <input name="code" [(ngModel)]="code" [attr.inputmode]="method() === 'app' ? 'text' : 'numeric'" autocomplete="one-time-code"
+              <input name="code" class="code" [class.backup]="method() === 'app'" [(ngModel)]="code" [attr.inputmode]="method() === 'app' ? 'text' : 'numeric'" autocomplete="one-time-code"
                 [attr.maxlength]="method() === 'app' ? 11 : 6" required autofocus />
             </label>
             <button type="submit" [disabled]="busy() || (method() === 'app' ? code.trim().length < 6 : code.length !== 6)">{{ busy() ? 'Checking…' : 'Verify' }}</button>
@@ -76,6 +89,9 @@ type Step = 'password' | 'otp' | 'change-password';
             <label>Repeat new password
               <input name="repeat" type="password" [(ngModel)]="repeat" autocomplete="new-password" required />
             </label>
+            @if (repeat && newPassword !== repeat) {
+              <p class="hint">The two passwords do not match yet.</p>
+            }
             <button type="submit" [disabled]="busy() || !newPassword || newPassword !== repeat">{{ busy() ? 'Saving…' : 'Set password' }}</button>
           </form>
         }
@@ -83,35 +99,40 @@ type Step = 'password' | 'otp' | 'change-password';
       @if (dev) {
         <p class="dev">Development: one-time codes appear in the Identity service's console.</p>
       }
-    </section>
-    </div>
+    </hms-login-frame>
   `,
   styles: `
     :host { display: block; }
-    .stage { min-height: calc(100vh - 16rem); display: grid; place-items: center; padding: 2rem 1rem; border-radius: 28px;
-      background: radial-gradient(circle at 15% 10%, color-mix(in srgb, var(--hms-primary) 18%, transparent), transparent 45%),
-        radial-gradient(circle at 90% 90%, color-mix(in srgb, var(--hms-secondary) 12%, transparent), transparent 50%), var(--hms-tint); }
-    .card { width: 100%; max-width: 420px; padding: 2rem; background: #fff; border: 1px solid var(--hms-border); border-radius: 24px;
-      box-shadow: var(--hms-shadow-lg); }
-    .mark { margin-bottom: 1rem; }
+    .mark { margin-bottom: 1.25rem; }
     .mark hms-brand-tile { width: 48px; height: 48px; border-radius: 14px; }
-    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -.01em; }
-    .lead { margin: .35rem 0 1.25rem; color: var(--hms-muted); font-size: .92rem; }
-    form { display: grid; gap: .9rem; }
-    label { display: grid; gap: .35rem; font-size: .9rem; font-weight: 600; }
-    input { padding: .7rem .85rem; border: 1px solid var(--hms-border); border-radius: 12px; font: inherit; font-weight: 400; }
-    input:focus { outline: none; border-color: var(--hms-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hms-primary) 18%, transparent); }
-    button { padding: .75rem; border: 0; border-radius: 999px; background: var(--hms-primary); color: var(--hms-on-primary); font: inherit; font-weight: 700;
-      cursor: pointer; box-shadow: 0 10px 22px color-mix(in srgb, var(--hms-primary) 28%, transparent); }
-    button:disabled { opacity: .6; cursor: default; box-shadow: none; }
-    button.link { background: none; color: var(--hms-primary-text); padding: 0; font-weight: 600; box-shadow: none; border-radius: 0; }
+    h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+    .lead { margin: .4rem 0 1.5rem; color: var(--hms-muted); }
+    form { display: grid; gap: 1.1rem; }
+    label { display: grid; gap: .4rem; font-size: .92rem; font-weight: 600; }
+    .field { display: grid; gap: .4rem; }
+    .secret { position: relative; }
+    .secret input { width: 100%; padding-right: 4.5rem; }
+    .secret button { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); padding: .45rem .7rem; border-radius: 8px; background: none;
+      color: var(--hms-primary-text); font-size: .88rem; font-weight: 600; }
+    .secret button:hover { background: var(--hms-tint); }
+    input { min-height: 48px; padding: .7rem .9rem; border: 1px solid #c9cdd4; border-radius: 12px; background: #fff; font: inherit; font-size: 1rem; font-weight: 400; }
+    input:focus { outline: none; border-color: var(--hms-primary-text); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hms-primary) 22%, transparent); }
+    input.code { font-size: 1.35rem; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+    input.code.backup { font-size: 1.1rem; letter-spacing: .12em; }
+    button { padding: .8rem; border: 0; border-radius: 12px; background: var(--hms-primary); color: var(--hms-on-primary); font: inherit; font-weight: 700; cursor: pointer;
+      transition: filter .15s; }
+    button[type='submit'] { min-height: 48px; }
+    button[type='submit']:hover:not(:disabled) { filter: brightness(.95); }
+    button:disabled { opacity: .55; cursor: default; }
+    button.link { justify-self: start; background: none; color: var(--hms-primary-text); padding: 0; font-weight: 600; text-decoration: underline; border-radius: 4px; }
     .resend { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: baseline; font-size: .9rem; }
-    .resend button.link { text-decoration: underline; }
     .hint { margin: 0; color: var(--hms-muted); font-size: .9rem; }
-    .error { background: #fee2e2; color: #991b1b; padding: .7rem .85rem; border-radius: 12px; font-size: .9rem; }
-    .notice { background: #dcfce7; color: #166534; padding: .7rem .85rem; border-radius: 12px; font-size: .9rem; }
+    .caps { margin: 0; color: #92400e; font-size: .88rem; font-weight: 600; }
+    .error, .notice { margin: 0 0 1.1rem; padding: .75rem .9rem; border-radius: 12px; font-size: .92rem; }
+    .error { background: #fee2e2; color: #991b1b; }
+    .notice { background: #dcfce7; color: #166534; }
     .dev { margin: 1.25rem 0 0; background: #fef3c7; padding: .55rem .8rem; border-radius: 12px; font-size: .8rem; }
-    @media (max-width: 520px) { .stage { padding: 1rem .25rem; border-radius: 20px; } .card { padding: 1.5rem 1.25rem; } }
+    @media (max-width: 860px) { .mark { display: none; } }
   `,
 })
 export class Login {
@@ -121,8 +142,11 @@ export class Login {
   readonly returnUrl = input<string | undefined>('');
 
   protected readonly dev = isDevMode();
+  protected readonly portal = this.auth.portal;
   protected readonly step = signal<Step>('password');
   protected readonly busy = signal(false);
+  protected readonly showPassword = signal(false);
+  protected readonly capsOn = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly sent = signal<CodeSent | null>(null);
@@ -150,7 +174,12 @@ export class Login {
     this.step() === 'otp' ? 'Enter code' : this.step() === 'change-password' ? 'Set your password' : `Sign in to ${this.brand.displayName()}${this.auth.portal === 'clinic' ? '' : ' ' + PORTAL_LABELS[this.auth.portal]}`,
   );
 
+  protected checkCaps(event: KeyboardEvent): void {
+    this.capsOn.set(event.getModifierState?.('CapsLock') ?? false);
+  }
+
   protected async submitPassword(): Promise<void> {
+    this.showPassword.set(false);
     await this.run(async () => {
       const result = await this.auth.signIn(this.userName.trim(), this.password);
       if (result.status === 'otp-required') {
