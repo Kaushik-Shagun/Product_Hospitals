@@ -79,7 +79,7 @@ import { BedPicker } from './bed-picker';
         </label>
       </div>
       @if (doctorsLoaded() && doctors().length === 0) {
-        <p class="alert warn">No doctor has the in-patients doctor role in this department. Give a doctor that role in Staff users.</p>
+        <p class="alert warn">No doctor has the in-patients doctor role in this unit. Give a doctor that role in Staff users.</p>
       }
       <label class="field">Reason for admission
         <textarea name="reason" [(ngModel)]="d.reason" maxlength="500" rows="2"></textarea>

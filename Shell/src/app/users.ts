@@ -101,7 +101,7 @@ const ROLE_LABELS: Record<string, string> = { incharge: 'nurse in charge' };
           }
         </fieldset>
         } @empty {
-          <p class="muted">No department is open for sign-in yet.</p>
+          <p class="muted">No unit is open for sign-in yet.</p>
         }
         <div class="actions">
           <button type="submit" [disabled]="busy()">Save</button>

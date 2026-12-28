@@ -44,7 +44,7 @@ import { Duty, fieldErrors, Nurse, NursingApi, Shift, SHIFTS, today, WardRef } f
                 {{ n.name }}@if (elsewhere(n, w); as other) { <small class="muted"> (on {{ other }})</small> }
               </label>
             } @empty {
-              <p class="muted">No user has a nursing role in this department yet.</p>
+              <p class="muted">No user has a nursing role in this unit yet.</p>
             }
           </div>
           @if (errs()['nurseIds']) { <small class="why">{{ errs()['nurseIds'] }}</small> }

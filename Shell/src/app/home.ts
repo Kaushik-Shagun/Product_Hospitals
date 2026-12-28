@@ -30,7 +30,7 @@ interface Count {
     <h1>Welcome{{ name() ? ', ' + name() : '' }}</h1>
 
     @if (departments.needsChoice()) {
-      <p class="lead">You work in more than one hospital department. Choose where to start. You can switch later from the top bar.</p>
+      <p class="lead">You work in more than one hospital unit. Choose where to start. You can switch later from the top bar.</p>
       @if (problem()) {
         <p class="error" role="alert">{{ problem() }}</p>
       }
@@ -46,7 +46,7 @@ interface Count {
       <p class="lead">
         {{ departments.organisationName() || 'Hospital' }}
         @if (departments.current(); as d) { · {{ d.name }} }
-        @else if (showOverview()) { · All departments }
+        @else if (showOverview()) { · All units }
       </p>
 
       @if (isClientAdmin()) {
@@ -54,8 +54,8 @@ interface Count {
       }
 
       @if (showOverview()) {
-        <h2>Your departments</h2>
-        <p class="note">The organisation view is read-only. Open a department to make changes.</p>
+        <h2>Your units</h2>
+        <p class="note">The organisation view is read-only. Open a unit to make changes.</p>
         @if (problem()) {
           <p class="error" role="alert">{{ problem() }}</p>
         }
