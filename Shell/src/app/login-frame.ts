@@ -120,13 +120,8 @@ const SCENES: Record<LoginKind, Scene> = {
     <div class="form"><div class="inner"><ng-content /></div></div>
   `,
   styles: `
-    :host { --deep: #0f5257; display: grid; grid-template-columns: 1.1fr 1fr; width: 100%; max-width: 1120px; min-height: min(660px, calc(100vh - 14rem)); margin: 0 auto;
+    :host { --deep: color-mix(in srgb, var(--hms-secondary) 75%, #000); display: grid; grid-template-columns: 1.1fr 1fr; width: 100%; max-width: 1120px; min-height: min(660px, calc(100vh - 14rem)); margin: 0 auto;
       background: #fff; border: 1px solid var(--hms-border); border-radius: 26px; overflow: hidden; box-shadow: var(--hms-shadow); }
-    :host([data-kind='hospital']) { --deep: #1c3f77; }
-    :host([data-kind='pharmacy']) { --deep: #1f5a3c; }
-    :host([data-kind='diagnosis']) { --deep: #5a2d63; }
-    :host([data-kind='superadmin']) { --deep: #262b38; }
-    :host([data-kind='patients']) { --deep: #7d3a16; }
     .scene { display: flex; flex-direction: column; justify-content: space-between; gap: 1.5rem; padding: 2.5rem; background: var(--deep); color: #fff; }
     .title { margin: 0; max-width: 15ch; font-size: clamp(1.7rem, 2.6vw, 2.3rem); font-weight: 750; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
     svg { display: block; width: 100%; max-height: 300px; }
