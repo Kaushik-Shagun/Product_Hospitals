@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { inr, messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
 import { Admission, AdmissionApi, Details, DISCHARGE_LABELS, Doctor, fieldErrors, FreeWard, localInput, SOURCES, STATUS_LABELS, SummaryState, whenText } from './admission-api';
 import { AdmissionAccount } from './account';
 import { AccountApi } from './account-api';
@@ -12,13 +13,13 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
 @Component({
   selector: 'hms-admission-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, BedPicker, AdmissionAccount],
+  imports: [FormsModule, RouterLink, BedPicker, AdmissionAccount, Popup],
   template: `
     <div class="page-head">
       <h1>{{ a()?.patientName ?? 'Admission' }}</h1>
       <a routerLink="/" class="muted">← In-patients</a>
     </div>
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (error() && !panel()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
     @if (a(); as a) {
       <section class="card head">
@@ -55,8 +56,8 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
       }
 
       @if (panel() === 'discharge') {
-        <form class="card form" (ngSubmit)="discharge(a)">
-          <h2>Discharge {{ a.patientName }}</h2>
+        <hms-popup mark="✓" [heading]="'Discharge ' + a.patientName" [about]="'Bed ' + a.bedCode + ' goes for cleaning.'" [action]="ready(a) ? 'Discharge' : ''" [back]="ready(a) ? 'Cancel' : 'Close'"
+                   [error]="error()" [busy]="busy()" (done)="discharge(a)" (closed)="shut()">
           <ul class="checks">
             <li [class.done]="summary()?.status === 'Signed'">
               @if (summary(); as s) {
@@ -67,31 +68,22 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
             </li>
             <li [class.done]="!!a.finalBillNumber">
               @if (a.finalBillNumber) { Final bill {{ a.finalBillNumber }} is made. }
-              @else { The final bill is not made yet. Billing makes it from the account below. }
+              @else { The final bill is not made yet. Billing makes it from the account on this page. }
             </li>
           </ul>
-          @if (summary()?.status === 'Signed') {
-            <div class="row">
-              <label class="field">Left at
-                <input type="datetime-local" name="leftAt" [(ngModel)]="leftAt" />
-                @if (errs()['at']) { <small>{{ errs()['at'] }}</small> }
+          @if (ready(a)) {
+            <label class="field">Left at
+              <input type="datetime-local" name="leftAt" [(ngModel)]="leftAt" />
+              @if (errs()['at']) { <small class="field-error">{{ errs()['at'] }}</small> }
+            </label>
+            @if (!a.finalBillNumber) {
+              <label class="field">Discharge without the final bill, because
+                <input name="unbilled" [(ngModel)]="unbilled" maxlength="300" placeholder="e.g. insurance settles later" />
+                @if (errs()['withoutBillReason']) { <small class="field-error">{{ errs()['withoutBillReason'] }}</small> }
               </label>
-              @if (!a.finalBillNumber && isManager) {
-                <label class="field grow">Discharge without the final bill, because
-                  <input name="unbilled" [(ngModel)]="unbilled" maxlength="300" placeholder="e.g. insurance settles later" />
-                  @if (errs()['withoutBillReason']) { <small>{{ errs()['withoutBillReason'] }}</small> }
-                </label>
-              }
-            </div>
-            <p class="muted">Bed {{ a.bedCode }} goes for cleaning.</p>
-          }
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-            @if (summary()?.status === 'Signed' && (a.finalBillNumber || isManager)) {
-              <button class="btn" [disabled]="busy()">Discharge</button>
             }
-          </div>
-        </form>
+          }
+        </hms-popup>
       }
 
       @if (a.status === 'Cancelled') {
@@ -99,92 +91,82 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
       }
 
       @if (panel() === 'transfer') {
-        <form class="card form" (ngSubmit)="transfer(a)">
-          <h2>Move {{ a.patientName }} from {{ a.bedCode }}</h2>
+        <hms-popup size="wide" mark="→" [heading]="'Move ' + a.patientName" [about]="'Now in ' + a.bedCode + ', ' + a.wardName + '. That bed goes for cleaning after the move.'" [action]="moveButton()"
+                   [changed]="!!bedId()" [error]="error()" [busy]="busy()" [blocked]="!bedId()" (done)="transfer(a)" (closed)="shut()">
           <hms-bed-picker [wards]="wards()" [gender]="a.patientGender" [except]="a.bedId" [(value)]="bedId" />
-          @if (errs()['bedId']) { <small class="why">{{ errs()['bedId'] }}</small> }
-          <div class="row">
-            <label class="field grow">Reason
-              <input name="why" [(ngModel)]="moveReason" maxlength="200" placeholder="e.g. needs ICU care, or family asked for a private room" />
+          @if (errs()['bedId']) { <small class="field-error">{{ errs()['bedId'] }}</small> }
+          <div class="form">
+            <label class="field">Reason
+              <input name="why" [(ngModel)]="moveReason" maxlength="200" placeholder="e.g. needs ICU care" />
+              @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
             </label>
             <label class="field">Moved at
               <input type="datetime-local" name="at" [(ngModel)]="moveAt" />
-              @if (errs()['at']) { <small>{{ errs()['at'] }}</small> }
+              @if (errs()['at']) { <small class="field-error">{{ errs()['at'] }}</small> }
             </label>
           </div>
-          <p class="muted">Bed {{ a.bedCode }} goes for cleaning after the move.</p>
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-            <button class="btn" [disabled]="busy() || !bedId()">Move</button>
-          </div>
-        </form>
+        </hms-popup>
       }
 
       @if (panel() === 'cancel') {
-        <form class="card form" (ngSubmit)="cancel(a)">
-          <h2>Cancel this admission</h2>
-          <p class="muted">Only for an admission entered by mistake. The bed is set free. A patient who leaves is discharged instead.</p>
+        <hms-popup mark="!" heading="Cancel this admission" [about]="a.patientName + ' · ' + a.number" action="Cancel admission" back="Keep it" [danger]="true"
+                   [error]="error()" [busy]="busy()" (done)="cancel(a)" (closed)="shut()">
+          <p>Only for an admission entered by mistake. The bed is set free. A patient who leaves is discharged instead.</p>
           <label class="field">Reason
             <input name="cancelWhy" [(ngModel)]="cancelReason" maxlength="200" placeholder="e.g. entered for the wrong patient" />
-            @if (errs()['reason']) { <small>{{ errs()['reason'] }}</small> }
+            @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
           </label>
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-            <button class="btn danger" [disabled]="busy()">Cancel admission</button>
-          </div>
-        </form>
+        </hms-popup>
       }
 
       @if (panel() === 'edit') {
-        <form class="card form" (ngSubmit)="saveDetails(a)">
-          <h2>Admission details</h2>
-          <div class="row">
+        <hms-popup size="wide" mark="✎" heading="Admission details" [about]="a.patientName + ' · ' + a.number" action="Save details"
+                   [error]="error()" [busy]="busy()" (done)="saveDetails(a)" (closed)="shut()">
+          <div class="form">
             <label class="field">Comes
               <select name="source" [(ngModel)]="d.source">
                 @for (s of sources; track s.value) { <option [ngValue]="s.value">{{ s.label }}</option> }
               </select>
             </label>
-            <label class="field grow">Note
+            <label class="field">Note
               <input name="sourceNote" [(ngModel)]="d.sourceNote" maxlength="200" />
+              @if (errs()['sourceNote']) { <small class="field-error">{{ errs()['sourceNote'] }}</small> }
             </label>
-            <label class="field">Treating doctor
+            <label class="field full">Treating doctor
               <select name="treating" [(ngModel)]="d.treatingDoctorId">
                 @for (doc of doctors(); track doc.id) { <option [value]="doc.id">{{ doc.name }}</option> }
               </select>
-              @if (errs()['treatingDoctorId']) { <small>{{ errs()['treatingDoctorId'] }}</small> }
+              @if (errs()['treatingDoctorId']) { <small class="field-error">{{ errs()['treatingDoctorId'] }}</small> }
             </label>
-          </div>
-          <label class="field">Reason for admission
-            <textarea name="reason" [(ngModel)]="d.reason" maxlength="500" rows="2"></textarea>
-            @if (errs()['reason']) { <small>{{ errs()['reason'] }}</small> }
-          </label>
-          <label class="field">Provisional diagnosis
-            <input name="dx" [(ngModel)]="d.provisionalDiagnosis" maxlength="500" />
-          </label>
-          <div class="row">
-            <label class="field grow">Next of kin
+            <label class="field full">Reason for admission
+              <textarea name="reason" [(ngModel)]="d.reason" maxlength="500" rows="2"></textarea>
+              @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
+            </label>
+            <label class="field full">Provisional diagnosis
+              <input name="dx" [(ngModel)]="d.provisionalDiagnosis" maxlength="500" />
+              @if (errs()['provisionalDiagnosis']) { <small class="field-error">{{ errs()['provisionalDiagnosis'] }}</small> }
+            </label>
+            <label class="field full">Next of kin
               <input name="kinName" [(ngModel)]="d.kinName" maxlength="100" />
+              @if (errs()['kinName']) { <small class="field-error">{{ errs()['kinName'] }}</small> }
             </label>
             <label class="field">Relation
               <input name="kinRelation" [(ngModel)]="d.kinRelation" maxlength="40" />
+              @if (errs()['kinRelation']) { <small class="field-error">{{ errs()['kinRelation'] }}</small> }
             </label>
             <label class="field">Phone
               <input name="kinPhone" [(ngModel)]="d.kinPhone" maxlength="20" inputmode="tel" />
-              @if (errs()['kinPhone']) { <small>{{ errs()['kinPhone'] }}</small> }
+              @if (errs()['kinPhone']) { <small class="field-error">{{ errs()['kinPhone'] }}</small> }
             </label>
+            <label class="tick full"><input type="checkbox" name="consent" [(ngModel)]="d.consentSigned" /> The admission consent form is signed</label>
+            @if (d.consentSigned) {
+              <label class="field full">Signed by
+                <input name="consentBy" [(ngModel)]="d.consentSignedBy" maxlength="100" />
+                @if (errs()['consentSignedBy']) { <small class="field-error">{{ errs()['consentSignedBy'] }}</small> }
+              </label>
+            }
           </div>
-          <label class="check"><input type="checkbox" name="consent" [(ngModel)]="d.consentSigned" /> The admission consent form is signed</label>
-          @if (d.consentSigned) {
-            <label class="field">Signed by
-              <input name="consentBy" [(ngModel)]="d.consentSignedBy" maxlength="100" />
-              @if (errs()['consentSignedBy']) { <small>{{ errs()['consentSignedBy'] }}</small> }
-            </label>
-          }
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-            <button class="btn" [disabled]="busy()">Save details</button>
-          </div>
-        </form>
+        </hms-popup>
       }
 
       <section class="card">
@@ -200,7 +182,7 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
       </section>
 
       @if (showAccount && a.status !== 'Cancelled') {
-        <hms-admission-account [admissionId]="a.id" />
+        <hms-admission-account [admissionId]="a.id" (billed)="reload()" />
       }
 
       <section class="card">
@@ -235,14 +217,7 @@ type Panel = 'edit' | 'transfer' | 'cancel' | 'discharge' | null;
     dl.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
     dt { font-size: .8rem; color: var(--hms-muted, #6b7280); }
     dd { margin: 0; }
-    .form { display: grid; gap: .6rem; }
-    .row { display: flex; gap: .75rem; flex-wrap: wrap; }
-    .row .field { flex: 1 1 12rem; }
-    .row .grow { flex: 3 1 18rem; }
-    .check { display: flex; gap: .4rem; align-items: center; }
-    .check input { width: auto; }
     .act { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
-    .why { color: #b91c1c; display: block; }
     .money { text-align: right; }
     .left { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     .checks { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
@@ -273,17 +248,34 @@ export class AdmissionView implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly errs = signal<Record<string, string>>({});
+  protected readonly moveButton = computed(() => {
+    const bed = this.wards().flatMap((w) => w.beds).find((b) => b.id === this.bedId());
+    return bed ? `Move to ${bed.code}` : 'Move';
+  });
   protected d: Details = this.blank();
   protected moveReason = '';
   protected moveAt = '';
   protected cancelReason = '';
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): Promise<void> {
+    return this.reload();
+  }
+
+  protected async reload(): Promise<void> {
     try {
       this.a.set(await this.api.get(this.id()));
     } catch (e) {
       this.error.set(messageOf(e));
     }
+  }
+
+  protected ready(a: Admission): boolean {
+    return this.summary()?.status === 'Signed' && (!!a.finalBillNumber || this.isManager);
+  }
+
+  protected shut(): void {
+    this.error.set('');
+    this.panel.set(null);
   }
 
   protected when(iso: string): string {
@@ -303,13 +295,18 @@ export class AdmissionView implements OnInit {
   }
 
   protected async open(panel: Exclude<Panel, null>): Promise<void> {
-    const a = this.a();
-    if (!a) {
-      return;
-    }
     this.errs.set({});
     this.error.set('');
     try {
+      const a = await this.api.get(this.id());
+      this.a.set(a);
+      if (a.status !== 'Admitted') {
+        return;
+      }
+      if (panel === 'transfer' && a.finalBillNumber) {
+        this.error.set(`Final bill ${a.finalBillNumber} is made, so the bed cannot be changed.`);
+        return;
+      }
       if (panel === 'edit') {
         this.d = {
           source: a.source, sourceNote: a.sourceNote, treatingDoctorId: a.treatingDoctorId, reason: a.reason,
@@ -382,6 +379,7 @@ export class AdmissionView implements OnInit {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set('Please check the marked fields.');
       } else {
         this.error.set(messageOf(e));
       }

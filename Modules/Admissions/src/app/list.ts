@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, RouterOutlet } from '@angular/router';
 import { messageOf } from '@kaushik-shagun/hms-core';
 import { AdmissionApi, AdmissionRow, AdmissionStatus, whenText } from './admission-api';
 
 @Component({
   selector: 'hms-admission-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, RouterOutlet],
   template: `
     <div class="page-head">
       <h1>In-patients</h1>
@@ -41,6 +41,7 @@ import { AdmissionApi, AdmissionRow, AdmissionStatus, whenText } from './admissi
         }
       </tbody>
     </table>
+    <router-outlet />
   `,
   styles: `
     .filters { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }

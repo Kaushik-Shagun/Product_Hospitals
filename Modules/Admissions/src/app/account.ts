@@ -1,15 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { appLink, inr, messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
 import { AccountApi, Deposit, MODES, PaymentMode, PriceItem, Statement, StatementLine } from './account-api';
 import { fieldErrors, whenText } from './admission-api';
 
-type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | null;
+type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | 'drop' | null;
 
 @Component({
   selector: 'hms-admission-account',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, Popup],
   template: `
     <section class="card account">
       <div class="head">
@@ -25,7 +26,7 @@ type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | null;
           </div>
         }
       </div>
-      @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+      @if (error() && !panel()) { <p class="alert error" role="alert">{{ error() }}</p> }
       @if (done()) { <p class="alert ok no-print" role="status">{{ done() }}</p> }
 
       @if (s(); as s) {
@@ -40,116 +41,110 @@ type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | null;
         }
 
         @if (panel() === 'charge') {
-          <form class="box form no-print" (ngSubmit)="addCharge()">
-            <h3>Add a charge</h3>
-            <div class="row">
-              <label class="field grow">From the price list
+          <hms-popup size="wide" mark="+" heading="Add a charge" [about]="s.patientName + ' · ' + s.admissionNumber" action="Add charge"
+                     [error]="error()" [busy]="busy()" (done)="addCharge()" (closed)="shut()">
+            <div class="form">
+              <label class="field">From the price list
                 <select name="item" [(ngModel)]="itemId">
                   <option value="">Choose…</option>
                   @for (p of prices(); track p.id) { <option [value]="p.id">{{ p.name }} · {{ money(p.price) }}@if (p.taxRate) { + {{ p.taxRate }}% GST}</option> }
                 </select>
               </label>
-              <label class="field qty">Quantity
+              <label class="field">Quantity
                 <input type="number" name="qty" min="1" max="999" [(ngModel)]="quantity" />
               </label>
-            </div>
-            @if (senior) {
-              <p class="muted">Or a charge not on the price list:</p>
-              <div class="row">
-                <label class="field grow">Description
-                  <input name="desc" [(ngModel)]="typed" maxlength="200" [disabled]="!!itemId" placeholder="e.g. Oxygen, 6 hours" />
+              @if (senior && !itemId) {
+                <p class="muted full">Or type a charge that is not on the price list:</p>
+                <label class="field full">Description
+                  <input name="desc" [(ngModel)]="typed" maxlength="200" placeholder="e.g. Oxygen, 6 hours" />
                 </label>
-                <label class="field qty">Price
-                  <input type="number" name="price" min="0" step="0.01" [(ngModel)]="typedPrice" [disabled]="!!itemId" />
+                <label class="field">Price ₹
+                  <input type="number" name="price" min="0" step="0.01" [(ngModel)]="typedPrice" />
                 </label>
-                <label class="field qty">GST %
-                  <select name="tax" [(ngModel)]="typedTax" [disabled]="!!itemId">
+                <label class="field">GST %
+                  <select name="tax" [(ngModel)]="typedTax">
                     @for (t of taxRates; track t) { <option [ngValue]="t">{{ t }}</option> }
                   </select>
                 </label>
-              </div>
-            }
-            @for (e of errList(); track e) { <small class="why">{{ e }}</small> }
-            <div class="act">
-              <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-              <button class="btn" [disabled]="busy()">Add</button>
+              }
             </div>
-          </form>
+            @for (e of errList(); track e) { <small class="field-error">{{ e }}</small> }
+          </hms-popup>
         }
 
         @if (panel() === 'deposit') {
-          <form class="box form no-print" (ngSubmit)="takeDeposit()">
-            <h3>Take a deposit</h3>
-            <div class="row">
-              <label class="field">Amount
-                <input type="number" name="amount" min="1" step="0.01" [(ngModel)]="amount" />
-                @if (errs()['amount']) { <small>{{ errs()['amount'] }}</small> }
-              </label>
-              <label class="field">Mode
-                <select name="mode" [(ngModel)]="mode">
-                  @for (m of modes; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
-                </select>
-              </label>
-              <label class="field grow">Reference
-                <input name="ref" [(ngModel)]="reference" maxlength="100" placeholder="UPI or card reference" />
-              </label>
+          <hms-popup mark="₹" heading="Take a deposit" [about]="s.patientName + ' · ' + s.admissionNumber" action="Take deposit"
+                     [error]="error()" [busy]="busy()" (done)="takeDeposit()" (closed)="shut()">
+            <label class="field">Amount ₹
+              <input class="big" type="number" name="amount" min="1" step="0.01" [(ngModel)]="amount" />
+              @if (errs()['amount']) { <small class="field-error">{{ errs()['amount'] }}</small> }
+            </label>
+            <div class="field"><span>Paid by</span>
+              <div class="pills" role="radiogroup" aria-label="Mode">
+                @for (m of modes; track m.value) { <label class="pill"><input type="radio" name="mode" [value]="m.value" [(ngModel)]="mode" /> {{ m.label }}</label> }
+              </div>
             </div>
-            <div class="act">
-              <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-              <button class="btn" [disabled]="busy()">Take deposit</button>
-            </div>
-          </form>
+            @if (mode !== 'Cash') {
+              <label class="field">Reference
+                <input name="ref" [(ngModel)]="reference" maxlength="100" placeholder="UPI or card reference" autocomplete="off" />
+                @if (errs()['reference']) { <small class="field-error">{{ errs()['reference'] }}</small> }
+              </label>
+            }
+          </hms-popup>
         }
 
         @if (panel() === 'refund' && refunding(); as d) {
-          <form class="box form no-print" (ngSubmit)="refund(d)">
-            <h3>Return deposit {{ d.number }}</h3>
-            <div class="row">
-              <label class="field">Amount (up to {{ money(d.unused) }})
-                <input type="number" name="back" min="1" step="0.01" [(ngModel)]="amount" />
-                @if (errs()['amount']) { <small>{{ errs()['amount'] }}</small> }
-              </label>
-              <label class="field">Mode
-                <select name="backMode" [(ngModel)]="mode">
-                  @for (m of modes; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
-                </select>
-              </label>
-              <label class="field grow">Reason
-                <input name="why" [(ngModel)]="reason" maxlength="300" placeholder="e.g. patient shifted to another hospital" />
-                @if (errs()['reason']) { <small>{{ errs()['reason'] }}</small> }
-              </label>
+          <hms-popup mark="₹" [heading]="'Return deposit ' + d.number" [about]="s.patientName + ' · up to ' + money(d.unused)" action="Return deposit"
+                     [error]="error()" [busy]="busy()" (done)="refund(d)" (closed)="shut()">
+            <label class="field">Amount ₹
+              <input class="big" type="number" name="back" min="1" step="0.01" [(ngModel)]="amount" />
+              @if (errs()['amount']) { <small class="field-error">{{ errs()['amount'] }}</small> }
+            </label>
+            <div class="field"><span>Returned by</span>
+              <div class="pills" role="radiogroup" aria-label="Mode">
+                @for (m of modes; track m.value) { <label class="pill"><input type="radio" name="backMode" [value]="m.value" [(ngModel)]="mode" /> {{ m.label }}</label> }
+              </div>
             </div>
-            <div class="act">
-              <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-              <button class="btn" [disabled]="busy()">Return</button>
-            </div>
-          </form>
+            <label class="field">Reason
+              <input name="why" [(ngModel)]="reason" maxlength="300" placeholder="e.g. patient shifted to another hospital" />
+              @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
+            </label>
+          </hms-popup>
         }
 
         @if (panel() === 'bill') {
-          <form class="box form no-print" (ngSubmit)="makeBill()">
-            <h3>Make the final bill</h3>
-            <p class="muted">Bed days and visits are charged up to now and the beds are locked. {{ money(s.depositsHeld) }} in deposits is applied.
+          <hms-popup mark="₹" heading="Make the final bill" [about]="s.patientName + ' · ' + money(s.hospitalTotal) + ' so far'" action="Make bill"
+                     [error]="error()" [busy]="busy()" (done)="makeBill()" (closed)="shut()">
+            <p>Bed days and visits are charged up to now and the beds are locked. {{ money(s.depositsHeld) }} in deposits is applied.
               Pharmacy and Diagnosis bills stay on their own desks.</p>
-            <div class="row">
-              <label class="field">Payment now (optional)
-                <input type="number" name="pay" min="0" step="0.01" [(ngModel)]="amount" />
-                @if (errs()['amount']) { <small>{{ errs()['amount'] }}</small> }
-              </label>
-              <label class="field">Mode
-                <select name="payMode" [(ngModel)]="mode">
-                  @for (m of modes; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
-                </select>
-              </label>
-              <label class="field grow">Reference
-                <input name="payRef" [(ngModel)]="reference" maxlength="100" />
-              </label>
+            <label class="field">Payment now ₹ (optional)
+              <input class="big" type="number" name="pay" min="0" step="0.01" [(ngModel)]="amount" />
+              @if (errs()['amount']) { <small class="field-error">{{ errs()['amount'] }}</small> }
+            </label>
+            @if (amount) {
+              <div class="field"><span>Paid by</span>
+              <div class="pills" role="radiogroup" aria-label="Mode">
+                @for (m of modes; track m.value) { <label class="pill"><input type="radio" name="payMode" [value]="m.value" [(ngModel)]="mode" /> {{ m.label }}</label> }
+              </div>
             </div>
-            <div class="act">
-              <button type="button" class="btn secondary" (click)="panel.set(null)">Close</button>
-              <button class="btn" [disabled]="busy()">Make bill</button>
-            </div>
-          </form>
+              @if (mode !== 'Cash') {
+                <label class="field">Reference
+                  <input name="payRef" [(ngModel)]="reference" maxlength="100" autocomplete="off" />
+                  @if (errs()['reference']) { <small class="field-error">{{ errs()['reference'] }}</small> }
+                </label>
+              }
+            }
+          </hms-popup>
+        }
+
+        @if (panel() === 'drop' && dropping(); as l) {
+          <hms-popup mark="!" heading="Cancel this charge" [about]="l.description + ' · ' + money(l.amount)" action="Cancel charge" back="Keep it" [danger]="true"
+                     [error]="error()" [busy]="busy()" (done)="cancelCharge(l)" (closed)="shut()">
+            <label class="field">Reason
+              <input name="dropWhy" [(ngModel)]="reason" maxlength="300" placeholder="e.g. entered twice" />
+              @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
+            </label>
+          </hms-popup>
         }
 
         <h3>Hospital charges</h3>
@@ -169,7 +164,7 @@ type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | null;
                 <td class="money">{{ l.taxRate ? l.taxRate + '%' : '' }}</td>
                 <td class="money">{{ money(l.amount) }}</td>
                 <td class="no-print">
-                  @if (l.chargeId && canCharge && open(s)) { <button type="button" class="link" (click)="cancelCharge(l)">Cancel</button> }
+                  @if (l.chargeId && canCharge && open(s)) { <button type="button" class="link" (click)="startCancel(l)">Cancel</button> }
                 </td>
               </tr>
             } @empty {
@@ -236,14 +231,7 @@ type Panel = 'charge' | 'deposit' | 'refund' | 'bill' | null;
     h2 { font-size: 1.05rem; margin: 0; }
     h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
     .act { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
-    .box { border: 1px solid var(--hms-border, #e5e7eb); border-radius: 6px; padding: .75rem; margin-top: .75rem; }
-    .form { display: grid; gap: .6rem; }
-    .form h3 { margin: 0; }
-    .row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
-    .row .field { flex: 1 1 10rem; }
-    .row .grow { flex: 3 1 16rem; }
-    .row .qty { flex: 0 1 7rem; }
-    .why { color: #b91c1c; display: block; }
+    .big { font-size: 1.4rem; font-weight: 700; }
     .money { text-align: right; }
     .link { background: none; border: 0; color: var(--hms-primary, #2563eb); cursor: pointer; padding: 0; }
     .billed { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
@@ -265,6 +253,7 @@ export class AdmissionAccount implements OnInit {
   private readonly api = inject(AccountApi);
 
   readonly admissionId = input.required<string>();
+  readonly billed = output<void>();
 
   protected readonly canCharge = this.api.canCharge();
   protected readonly senior = this.api.isSenior();
@@ -274,6 +263,7 @@ export class AdmissionAccount implements OnInit {
   protected readonly prices = signal<PriceItem[]>([]);
   protected readonly panel = signal<Panel>(null);
   protected readonly refunding = signal<Deposit | null>(null);
+  protected readonly dropping = signal<StatementLine | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly done = signal('');
@@ -348,7 +338,13 @@ export class AdmissionAccount implements OnInit {
     this.panel.set(panel);
   }
 
+  protected shut(): void {
+    this.error.set('');
+    this.panel.set(null);
+  }
+
   protected startRefund(d: Deposit): void {
+    this.error.set('');
     this.errs.set({});
     this.done.set('');
     this.refunding.set(d);
@@ -363,23 +359,34 @@ export class AdmissionAccount implements OnInit {
       ? { priceItemId: this.itemId, quantity: this.quantity || 1 }
       : { description: this.typed.trim(), unitPrice: this.typedPrice ?? undefined, taxRate: this.typedTax, quantity: this.quantity || 1 };
     if (!this.itemId && !this.typed.trim()) {
-      this.errs.set({ item: 'Choose an item from the price list.' });
+      this.errs.set({ item: this.senior ? 'Choose an item from the price list, or type a description.' : 'Choose an item from the price list.' });
+      this.error.set('Nothing to add yet.');
       return Promise.resolve();
     }
     return this.run(() => this.api.addCharges(this.admissionId(), [line]), 'Charge added.');
   }
 
-  protected async cancelCharge(l: StatementLine): Promise<void> {
-    const reason = window.prompt(`Why is "${l.description}" cancelled?`)?.trim();
-    if (!reason) {
-      return;
+  protected startCancel(l: StatementLine): void {
+    this.error.set('');
+    this.errs.set({});
+    this.done.set('');
+    this.dropping.set(l);
+    this.reason = '';
+    this.panel.set('drop');
+  }
+
+  protected cancelCharge(l: StatementLine): Promise<void> {
+    if (!this.reason.trim()) {
+      this.errs.set({ reason: 'Say why the charge is cancelled.' });
+      this.error.set('Please check the marked fields.');
+      return Promise.resolve();
     }
-    await this.run(() => this.api.cancelCharge(this.admissionId(), l.chargeId!, reason), 'Charge cancelled.');
+    return this.run(() => this.api.cancelCharge(this.admissionId(), l.chargeId!, this.reason.trim()), 'Charge cancelled.');
   }
 
   protected takeDeposit(): Promise<void> {
     return this.run(
-      () => this.api.takeDeposit(this.admissionId(), this.mode, this.amount ?? 0, this.reference.trim() || null),
+      () => this.api.takeDeposit(this.admissionId(), this.mode, this.amount ?? 0, this.ref()),
       'Deposit taken.',
     );
   }
@@ -389,11 +396,16 @@ export class AdmissionAccount implements OnInit {
   }
 
   protected makeBill(): Promise<void> {
-    const pay = this.amount ? { mode: this.mode, amount: this.amount, reference: this.reference.trim() || null } : null;
+    const pay = this.amount ? { mode: this.mode, amount: this.amount, reference: this.ref() } : null;
     return this.run(async () => {
       const bill = await this.api.finalBill(this.admissionId(), pay);
+      this.billed.emit();
       return `Final bill ${bill.number} made.`;
     }, '');
+  }
+
+  private ref(): string | null {
+    return this.mode === 'Cash' ? null : this.reference.trim() || null;
   }
 
   private async run(work: () => Promise<unknown>, message: string): Promise<void> {
@@ -409,6 +421,7 @@ export class AdmissionAccount implements OnInit {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set('Please check the marked fields.');
       } else {
         this.error.set(messageOf(e));
       }

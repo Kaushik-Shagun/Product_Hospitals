@@ -13,8 +13,12 @@ export const routes: Routes = [
     path: '',
     canActivate: [moduleGuard('ipd')],
     children: [
-      { path: '', component: AdmissionList, title: 'In-patients' },
-      { path: 'new', component: Admit, canActivate: [desk], title: 'Admit a patient' },
+      {
+        path: '',
+        component: AdmissionList,
+        title: 'In-patients',
+        children: [{ path: 'new', component: Admit, canActivate: [desk], title: 'Admit a patient' }],
+      },
       { path: ':id', component: AdmissionView, title: 'Admission' },
     ],
   },

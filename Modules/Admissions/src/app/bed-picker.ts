@@ -24,12 +24,14 @@ import { fitsWard, FreeWard } from './admission-api';
   `,
   styles: `
     :host { display: grid; gap: .6rem; }
-    .name { font-weight: 600; margin-bottom: .25rem; }
-    .beds { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .bed { display: grid; text-align: left; border: 1px solid #a7f3d0; background: #ecfdf5; border-radius: 6px; padding: .3rem .6rem; font: inherit; cursor: pointer; }
-    .bed small { color: var(--hms-muted, #6b7280); font-size: .75rem; }
-    .bed.on { background: var(--hms-primary, #0f766e); border-color: var(--hms-primary, #0f766e); color: #fff; }
-    .bed.on small { color: #e5e7eb; }
+    .name { font-weight: 600; margin-bottom: .4rem; }
+    .beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+    .bed { display: grid; align-content: center; gap: .15rem; min-height: 64px; padding: .5rem .8rem; border: 2px solid #d9dce3; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .bed strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+    .bed small { font-size: .85rem; }
+    .bed:hover { border-color: var(--hms-secondary); }
+    .bed.on { border-color: var(--hms-primary); background: var(--hms-tint); box-shadow: 0 0 0 1px var(--hms-primary); }
+    .bed:focus-visible { outline: 3px solid var(--hms-secondary); outline-offset: 2px; }
   `,
 })
 export class BedPicker {

@@ -1,1 +1,13 @@
 @use '@kaushik-shagun/hms-ui/styles/pages';
+@use '../../../Shared/popup';
+
+@media print {
+  hms-layout header, hms-layout footer, hms-layout nav { display: none !important; }
+}
+
+@media screen and (max-width: 720px) {
+  table.list {
+    display: block;
+    overflow-x: auto;
+  }
+}
