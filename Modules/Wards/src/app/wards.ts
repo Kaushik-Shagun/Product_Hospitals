@@ -1,50 +1,60 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
+import { problem } from '../../../../Shared/problem';
 import { fieldErrors, GENDERS, IpdApi, Room, Ward, WardInput } from './ipd-api';
 import { Tabs } from './tabs';
 
 @Component({
   selector: 'hms-wards',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Tabs],
+  imports: [FormsModule, Popup, Tabs],
   template: `
     <div class="page-head">
       <h1>Wards and rooms</h1>
-      @if (editing() === null) { <button type="button" class="btn" (click)="start(null)">Add ward</button> }
+      <button type="button" class="btn" (click)="start(null)">Add ward</button>
     </div>
     <hms-tabs />
     <p class="muted">A ward holds beds. Private and semi-private wards can have rooms; open beds in a general ward need no room.</p>
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (error() && editing() === null && !roomWard()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
     @if (editing() !== null) {
-      <form class="card form" (ngSubmit)="save()">
-        <div class="row">
+      <hms-popup [mark]="editing() ? '✎' : '+'" [heading]="editing() ? 'Change ward' : 'Add ward'" about="A ward holds beds, and can have rooms." action="Save ward"
+                 [error]="error()" [busy]="busy()" (done)="save()" (closed)="shut()">
+        <div class="form">
           <label class="field">Code
-            <input name="code" [(ngModel)]="d.code" maxlength="8" placeholder="e.g. GW" autofocus />
-            @if (errs()['code']) { <small>{{ errs()['code'] }}</small> }
+            <input name="code" [(ngModel)]="d.code" maxlength="8" placeholder="e.g. GW" autocomplete="off" />
+            @if (errs()['code']) { <small class="field-error">{{ errs()['code'] }}</small> }
           </label>
-          <label class="field grow">Name
-            <input name="name" [(ngModel)]="d.name" maxlength="100" placeholder="e.g. General ward" />
-            @if (errs()['name']) { <small>{{ errs()['name'] }}</small> }
+          <label class="field">Name
+            <input name="name" [(ngModel)]="d.name" maxlength="100" placeholder="e.g. General ward" autocomplete="off" />
+            @if (errs()['name']) { <small class="field-error">{{ errs()['name'] }}</small> }
           </label>
-        </div>
-        <div class="row">
           <label class="field">Floor
-            <input name="floor" [(ngModel)]="d.floor" maxlength="40" placeholder="optional" />
+            <input name="floor" [(ngModel)]="d.floor" maxlength="40" placeholder="optional" autocomplete="off" />
+            @if (errs()['floor']) { <small class="field-error">{{ errs()['floor'] }}</small> }
           </label>
           <label class="field">Patients
             <select name="gender" [(ngModel)]="d.gender">
               @for (g of genders; track g.value) { <option [ngValue]="g.value">{{ g.label }}</option> }
             </select>
+            @if (errs()['gender']) { <small class="field-error">{{ errs()['gender'] }}</small> }
           </label>
+          @if (editing()) { <label class="tick full"><input type="checkbox" name="active" [(ngModel)]="d.isActive" /> In use</label> }
         </div>
-        @if (editing()) { <label class="check"><input type="checkbox" name="active" [(ngModel)]="d.isActive" /> In use</label> }
-        <div class="act">
-          <button type="button" class="btn secondary" (click)="editing.set(null)">Close</button>
-          <button class="btn" [disabled]="busy()">Save ward</button>
-        </div>
-      </form>
+      </hms-popup>
+    }
+
+    @if (roomOf(); as w) {
+      <hms-popup [mark]="roomId() ? '✎' : '+'" [heading]="roomId() ? 'Change room' : 'Add room'" [about]="w.name" action="Save room"
+                 [error]="error()" [busy]="busy()" (done)="saveRoom(w)" (closed)="shut()">
+        <label class="field">Room name or number
+          <input name="roomName" [(ngModel)]="roomName" maxlength="40" placeholder="e.g. 101" autocomplete="off" />
+          @if (errs()['name']) { <small class="field-error">{{ errs()['name'] }}</small> }
+        </label>
+        @if (roomId()) { <label class="tick"><input type="checkbox" name="roomActive" [(ngModel)]="roomActive" /> In use</label> }
+      </hms-popup>
     }
 
     @for (w of items(); track w.id) {
@@ -65,30 +75,12 @@ import { Tabs } from './tabs';
           }
           <button type="button" class="btn ghost small" (click)="startRoom(w, null)">Add room</button>
         </div>
-        @if (roomWard() === w.id) {
-          <form class="room-form" (ngSubmit)="saveRoom(w)">
-            <label class="field">Room name or number
-              <input name="roomName" [(ngModel)]="roomName" maxlength="40" placeholder="e.g. 101" autofocus />
-              @if (errs()['name']) { <small>{{ errs()['name'] }}</small> }
-            </label>
-            @if (roomId()) { <label class="check"><input type="checkbox" name="roomActive" [(ngModel)]="roomActive" /> In use</label> }
-            <button type="button" class="btn secondary" (click)="roomWard.set(null)">Close</button>
-            <button class="btn" [disabled]="busy()">Save room</button>
-          </form>
-        }
       </section>
     } @empty {
       <p class="empty">{{ loading() ? 'Loading…' : 'No wards yet.' }}</p>
     }
   `,
   styles: `
-    .form { display: grid; gap: .6rem; max-width: 40rem; margin-bottom: 1rem; }
-    .row { display: flex; gap: .75rem; flex-wrap: wrap; }
-    .row .field { flex: 1 1 10rem; }
-    .row .grow { flex: 3 1 16rem; }
-    .check { display: flex; gap: .4rem; align-items: center; }
-    .check input { width: auto; }
-    .act { display: flex; gap: .5rem; justify-content: flex-end; }
     .ward { display: grid; gap: .6rem; margin-bottom: .75rem; }
     .ward.inactive { opacity: .65; }
     .ward header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
@@ -97,7 +89,6 @@ import { Tabs } from './tabs';
     .rooms { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
     .room { border: 1px solid var(--hms-border, #e5e7eb); background: #fff; border-radius: 6px; padding: .2rem .6rem; font: inherit; cursor: pointer; }
     .room.off { text-decoration: line-through; color: var(--hms-muted, #6b7280); }
-    .room-form { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
   `,
 })
 export class Wards implements OnInit {
@@ -112,6 +103,7 @@ export class Wards implements OnInit {
   protected readonly editing = signal<string | null | ''>(null);
   protected readonly roomWard = signal<string | null>(null);
   protected readonly roomId = signal<string | null>(null);
+  protected readonly roomOf = computed(() => this.items().find((w) => w.id === this.roomWard()) ?? null);
   protected d: WardInput = this.blank();
   protected roomName = '';
   protected roomActive = true;
@@ -132,6 +124,7 @@ export class Wards implements OnInit {
 
   protected start(w: Ward | null): void {
     this.d = w ? { code: w.code, name: w.name, floor: w.floor, gender: w.gender, isActive: w.isActive } : this.blank();
+    this.error.set('');
     this.errs.set({});
     this.roomWard.set(null);
     this.editing.set(w ? w.id : '');
@@ -139,11 +132,18 @@ export class Wards implements OnInit {
 
   protected startRoom(w: Ward, r: Room | null): void {
     this.editing.set(null);
+    this.error.set('');
     this.errs.set({});
     this.roomName = r?.name ?? '';
     this.roomActive = r?.isActive ?? true;
     this.roomId.set(r?.id ?? null);
     this.roomWard.set(w.id);
+  }
+
+  protected shut(): void {
+    this.error.set('');
+    this.editing.set(null);
+    this.roomWard.set(null);
   }
 
   protected async save(): Promise<void> {
@@ -180,6 +180,7 @@ export class Wards implements OnInit {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set(problem(fields));
       } else {
         this.error.set(messageOf(e));
       }

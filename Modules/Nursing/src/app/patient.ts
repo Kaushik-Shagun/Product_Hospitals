@@ -2,24 +2,27 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, si
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
+import { problem } from '../../../../Shared/problem';
 import { MedicineSlot } from './medicine-slot';
 import {
   Admission, Direction, EntryKind, FLUID_KINDS, fieldErrors, FluidDay, FluidKind, Note, NursingApi, PatientRound, Struck, timeText, today, Vitals,
   VitalsInput, WardOrder, whenText,
 } from './nursing-api';
 
+type Panel = 'vitals' | 'fluid' | 'note' | 'strike' | null;
 type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
 
 @Component({
   selector: 'hms-nursing-patient',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MedicineSlot],
+  imports: [FormsModule, RouterLink, MedicineSlot, Popup],
   template: `
     <div class="page-head">
       <h1>{{ a()?.patientName ?? 'Patient' }}</h1>
       <a routerLink="/" class="muted">← Nurse's station</a>
     </div>
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (error() && !panel()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
     @if (a(); as a) {
       <section class="card head">
@@ -35,25 +38,10 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
       </nav>
 
       @if (tab() === 'vitals') {
-        @if (canWrite(a)) {
-          <form class="card form" (ngSubmit)="saveVitals(a)">
-            <div class="row">
-              <label class="field">Temp °C<input type="number" step="0.1" name="t" [(ngModel)]="v.temperature" />@if (errs()['temperature']) { <small>{{ errs()['temperature'] }}</small> }</label>
-              <label class="field">Pulse /min<input type="number" name="p" [(ngModel)]="v.pulse" />@if (errs()['pulse']) { <small>{{ errs()['pulse'] }}</small> }</label>
-              <label class="field">Resp /min<input type="number" name="r" [(ngModel)]="v.respiration" />@if (errs()['respiration']) { <small>{{ errs()['respiration'] }}</small> }</label>
-              <label class="field">BP upper<input type="number" name="sys" [(ngModel)]="v.systolic" />@if (errs()['systolic']) { <small>{{ errs()['systolic'] }}</small> }</label>
-              <label class="field">BP lower<input type="number" name="dia" [(ngModel)]="v.diastolic" />@if (errs()['diastolic']) { <small>{{ errs()['diastolic'] }}</small> }</label>
-              <label class="field">SpO2 %<input type="number" name="o2" [(ngModel)]="v.spO2" />@if (errs()['spO2']) { <small>{{ errs()['spO2'] }}</small> }</label>
-              <label class="field">Pain 0-10<input type="number" name="pain" [(ngModel)]="v.pain" />@if (errs()['pain']) { <small>{{ errs()['pain'] }}</small> }</label>
-              <label class="field">Sugar mg/dL<input type="number" name="sugar" [(ngModel)]="v.sugar" />@if (errs()['sugar']) { <small>{{ errs()['sugar'] }}</small> }</label>
-            </div>
-            <div class="row">
-              <label class="field grow">Note<input name="vnote" [(ngModel)]="v.note" maxlength="300" /></label>
-              <div class="act"><button class="btn" [disabled]="busy()">Save vitals</button></div>
-            </div>
-          </form>
-        }
         <section class="card">
+          <div class="bar"><h2>Vitals</h2>
+            @if (canWrite(a)) { <button type="button" class="btn" (click)="open('vitals')">Chart vitals</button> }
+          </div>
           <table class="list">
             <thead><tr><th>Time</th><th>Temp</th><th>Pulse</th><th>Resp</th><th>BP</th><th>SpO2</th><th>Pain</th><th>Sugar</th><th>By</th><th></th></tr></thead>
             <tbody>
@@ -90,32 +78,15 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
       }
 
       @if (tab() === 'fluids') {
-        @if (canWrite(a)) {
-          <form class="card form" (ngSubmit)="saveFluid(a)">
-            <div class="row">
-              <label class="field">Kind
-                <select name="dir" [ngModel]="dir()" (ngModelChange)="pickDir($event)">
-                  <option value="Intake">Intake</option><option value="Output">Output</option>
-                </select>
-              </label>
-              <label class="field">What
-                <select name="kind" [(ngModel)]="fluidKind">
-                  @for (k of fluidKinds(); track k.value) { <option [value]="k.value">{{ k.label }}</option> }
-                </select>
-                @if (errs()['kind']) { <small>{{ errs()['kind'] }}</small> }
-              </label>
-              <label class="field">Amount ml<input type="number" name="ml" [(ngModel)]="ml" />@if (errs()['ml']) { <small>{{ errs()['ml'] }}</small> }</label>
-              <label class="field grow">Note<input name="fnote" [(ngModel)]="fluidNote" maxlength="200" /></label>
-              <div class="act"><button class="btn" [disabled]="busy()">Add</button></div>
-            </div>
-          </form>
-        }
         <section class="card">
           <div class="bar">
             @if (fluids(); as f) {
               <strong>In {{ f.intake }} ml · Out {{ f.output }} ml · Balance {{ f.balance > 0 ? '+' : '' }}{{ f.balance }} ml</strong>
             }
-            <input type="date" [ngModel]="day()" (ngModelChange)="setDay($event)" name="fday" aria-label="Date" />
+            <span class="act">
+              <input type="date" [ngModel]="day()" (ngModelChange)="setDay($event)" name="fday" aria-label="Date" />
+              @if (canWrite(a)) { <button type="button" class="btn" (click)="open('fluid')">Add intake or output</button> }
+            </span>
           </div>
           <table class="list">
             <tbody>
@@ -134,16 +105,10 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
       }
 
       @if (tab() === 'notes') {
-        @if (canWrite(a)) {
-          <form class="card form" (ngSubmit)="saveNote(a)">
-            <label class="field">Nursing note
-              <textarea name="ntext" [(ngModel)]="noteText" rows="3" maxlength="4000" placeholder="Care given, how the patient is, anything the doctor should know"></textarea>
-              @if (errs()['text']) { <small>{{ errs()['text'] }}</small> }
-            </label>
-            <div class="act"><button class="btn" [disabled]="busy()">Add note</button></div>
-          </form>
-        }
         <section class="card">
+          <div class="bar"><h2>Nursing notes</h2>
+            @if (canWrite(a)) { <button type="button" class="btn" (click)="open('note')">Write a note</button> }
+          </div>
           @for (n of notes(); track n.id) {
             <article class="note" [class.struck]="n.struck">
               <div class="muted">{{ when(n.at) }} · {{ n.byName }}
@@ -172,17 +137,95 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
         </section>
       }
 
-      @if (strike(); as s) {
-        <form class="card form strike" (ngSubmit)="doStrike()">
-          <label class="field">Why strike out this entry?
-            <input name="sreason" [(ngModel)]="strikeReason" maxlength="200" placeholder="e.g. charted for the wrong patient" />
-            @if (errs()['reason']) { <small>{{ errs()['reason'] }}</small> }
-          </label>
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="strike.set(null)">Keep it</button>
-            <button class="btn danger" [disabled]="busy()">Strike out</button>
+      @if (panel() === 'vitals') {
+        <hms-popup size="wide" mark="+" heading="Chart vitals" [about]="a.patientName + ' · ' + a.bedCode" action="Save vitals"
+                   [error]="error()" [busy]="busy()" (done)="saveVitals(a)" (closed)="shut()">
+          <p class="muted">Fill in only what you measured.</p>
+          <div class="vitals">
+            <label class="field">Temp °C
+              <input type="number" step="0.1" name="t" [(ngModel)]="v.temperature" />
+              @if (errs()['temperature']) { <small class="field-error">{{ errs()['temperature'] }}</small> }
+            </label>
+            <label class="field">Pulse /min
+              <input type="number" name="p" [(ngModel)]="v.pulse" />
+              @if (errs()['pulse']) { <small class="field-error">{{ errs()['pulse'] }}</small> }
+            </label>
+            <label class="field">Resp /min
+              <input type="number" name="r" [(ngModel)]="v.respiration" />
+              @if (errs()['respiration']) { <small class="field-error">{{ errs()['respiration'] }}</small> }
+            </label>
+            <label class="field">SpO2 %
+              <input type="number" name="o2" [(ngModel)]="v.spO2" />
+              @if (errs()['spO2']) { <small class="field-error">{{ errs()['spO2'] }}</small> }
+            </label>
+            <label class="field">BP upper
+              <input type="number" name="sys" [(ngModel)]="v.systolic" />
+              @if (errs()['systolic']) { <small class="field-error">{{ errs()['systolic'] }}</small> }
+            </label>
+            <label class="field">BP lower
+              <input type="number" name="dia" [(ngModel)]="v.diastolic" />
+              @if (errs()['diastolic']) { <small class="field-error">{{ errs()['diastolic'] }}</small> }
+            </label>
+            <label class="field">Pain 0-10
+              <input type="number" name="pain" [(ngModel)]="v.pain" />
+              @if (errs()['pain']) { <small class="field-error">{{ errs()['pain'] }}</small> }
+            </label>
+            <label class="field">Sugar mg/dL
+              <input type="number" name="sugar" [(ngModel)]="v.sugar" />
+              @if (errs()['sugar']) { <small class="field-error">{{ errs()['sugar'] }}</small> }
+            </label>
           </div>
-        </form>
+          <label class="field">Note
+            <input name="vnote" [(ngModel)]="v.note" maxlength="300" placeholder="optional" autocomplete="off" />
+            @if (errs()['note']) { <small class="field-error">{{ errs()['note'] }}</small> }
+          </label>
+        </hms-popup>
+      }
+
+      @if (panel() === 'fluid') {
+        <hms-popup mark="+" heading="Intake or output" [about]="a.patientName + ' · ' + a.bedCode" action="Add"
+                   [error]="error()" [busy]="busy()" (done)="saveFluid(a)" (closed)="shut()">
+          <div class="pills" role="radiogroup" aria-label="Intake or output">
+            <label class="pill"><input type="radio" name="dir" value="Intake" [ngModel]="dir()" (ngModelChange)="pickDir($event)" /> Intake</label>
+            <label class="pill"><input type="radio" name="dir" value="Output" [ngModel]="dir()" (ngModelChange)="pickDir($event)" /> Output</label>
+          </div>
+          <div class="form">
+            <label class="field">What
+              <select name="kind" [(ngModel)]="fluidKind">
+                @for (k of fluidKinds(); track k.value) { <option [value]="k.value">{{ k.label }}</option> }
+              </select>
+              @if (errs()['kind']) { <small class="field-error">{{ errs()['kind'] }}</small> }
+            </label>
+            <label class="field">Amount ml
+              <input type="number" name="ml" [(ngModel)]="ml" />
+              @if (errs()['ml']) { <small class="field-error">{{ errs()['ml'] }}</small> }
+            </label>
+            <label class="field full">Note
+              <input name="fnote" [(ngModel)]="fluidNote" maxlength="200" placeholder="optional" autocomplete="off" />
+              @if (errs()['note']) { <small class="field-error">{{ errs()['note'] }}</small> }
+            </label>
+          </div>
+        </hms-popup>
+      }
+
+      @if (panel() === 'note') {
+        <hms-popup size="wide" mark="✎" heading="Nursing note" [about]="a.patientName + ' · ' + a.bedCode" action="Add note"
+                   [error]="error()" [busy]="busy()" (done)="saveNote(a)" (closed)="shut()">
+          <label class="field">Note
+            <textarea name="ntext" [(ngModel)]="noteText" rows="6" maxlength="4000" placeholder="Care given, how the patient is, anything the doctor should know"></textarea>
+            @if (errs()['text']) { <small class="field-error">{{ errs()['text'] }}</small> }
+          </label>
+        </hms-popup>
+      }
+
+      @if (panel() === 'strike') {
+        <hms-popup mark="!" heading="Strike out this entry" about="It stays in the chart, crossed out, with your reason." action="Strike out" back="Keep it" [danger]="true"
+                   [error]="error()" [busy]="busy()" (done)="doStrike()" (closed)="shut()">
+          <label class="field">Why?
+            <input name="sreason" [(ngModel)]="strikeReason" maxlength="200" placeholder="e.g. charted for the wrong patient" autocomplete="off" />
+            @if (errs()['reason']) { <small class="field-error">{{ errs()['reason'] }}</small> }
+          </label>
+        </hms-popup>
       }
     } @else if (!error()) {
       <p class="muted">Loading…</p>
@@ -197,11 +240,9 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
     .tabs { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .75rem; }
     .tabs button { border: 1px solid var(--hms-border, #e5e7eb); background: #fff; border-radius: 999px; padding: .3rem .9rem; font: inherit; cursor: pointer; }
     .tabs button.on { background: var(--hms-primary, #0f766e); border-color: var(--hms-primary, #0f766e); color: #fff; }
-    .form { display: grid; gap: .6rem; }
-    .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end; }
-    .row .field { flex: 1 1 7rem; }
-    .row .grow { flex: 4 1 16rem; }
-    .act { display: flex; justify-content: flex-end; gap: .5rem; }
+    .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 720px) { .vitals { grid-template-columns: 1fr 1fr; } }
+    .act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
     .bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
     .bar input { width: auto; }
     .flag { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: .75rem; }
@@ -212,7 +253,6 @@ type Tab = 'vitals' | 'medicines' | 'fluids' | 'notes' | 'orders';
     .link { background: none; border: 0; color: var(--hms-primary, #0f766e); cursor: pointer; font: inherit; padding: 0 .3rem; }
     .num { text-align: right; }
     .plain { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
-    .strike { position: sticky; bottom: 1rem; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
   `,
 })
 export class NursingPatient implements OnInit {
@@ -239,6 +279,7 @@ export class NursingPatient implements OnInit {
   protected readonly isToday = computed(() => this.day() === today());
   protected readonly dir = signal<Direction>('Intake');
   protected readonly fluidKinds = computed(() => FLUID_KINDS[this.dir()]);
+  protected readonly panel = signal<Panel>(null);
   protected readonly strike = signal<{ kind: EntryKind; id: string } | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -262,6 +303,22 @@ export class NursingPatient implements OnInit {
     } catch (e) {
       this.error.set(messageOf(e));
     }
+  }
+
+  protected open(panel: Exclude<Panel, null>): void {
+    this.v = {};
+    this.ml = null;
+    this.fluidNote = '';
+    this.noteText = '';
+    this.strikeReason = '';
+    this.error.set('');
+    this.errs.set({});
+    this.panel.set(panel);
+  }
+
+  protected shut(): void {
+    this.error.set('');
+    this.panel.set(null);
   }
 
   protected canWrite(a: Admission): boolean {
@@ -306,7 +363,7 @@ export class NursingPatient implements OnInit {
       }
     }
     if (await this.run(async () => this.vitals.set([await this.api.addVitals(a.id, input), ...this.vitals()]))) {
-      this.v = {};
+      this.panel.set(null);
     }
   }
 
@@ -316,21 +373,19 @@ export class NursingPatient implements OnInit {
       this.day.set(today());
       this.fluids.set(await this.api.fluids(a.id, this.day()));
     })) {
-      this.ml = null;
-      this.fluidNote = '';
+      this.panel.set(null);
     }
   }
 
   protected async saveNote(a: Admission): Promise<void> {
     if (await this.run(async () => this.notes.set([await this.api.addNote(a.id, this.noteText.trim()), ...this.notes()]))) {
-      this.noteText = '';
+      this.panel.set(null);
     }
   }
 
   protected askStrike(kind: EntryKind, id: string): void {
-    this.strikeReason = '';
-    this.errs.set({});
     this.strike.set({ kind, id });
+    this.open('strike');
   }
 
   protected async doStrike(): Promise<void> {
@@ -349,7 +404,7 @@ export class NursingPatient implements OnInit {
         await this.loadDay();
       }
     })) {
-      this.strike.set(null);
+      this.panel.set(null);
     }
   }
 
@@ -370,6 +425,7 @@ export class NursingPatient implements OnInit {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set(problem(fields));
       } else {
         this.error.set(messageOf(e));
       }

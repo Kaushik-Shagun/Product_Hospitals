@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { appLink, inr, messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
+import { problem } from '../../../../Shared/problem';
 import { Bed, BedState, Board as BoardData, fieldErrors, IpdApi, STATE_LABELS } from './ipd-api';
 import { Tabs } from './tabs';
 
@@ -9,14 +11,14 @@ type Filter = BedState | 'All';
 @Component({
   selector: 'hms-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Tabs],
+  imports: [FormsModule, Popup, Tabs],
   template: `
     <div class="page-head">
       <h1>Bed board</h1>
       <button type="button" class="btn secondary" (click)="load()" [disabled]="loading()">Refresh</button>
     </div>
     <hms-tabs />
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (error() && !picked()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
     @if (board(); as b) {
       <div class="totals" role="group" aria-label="Show beds">
@@ -58,51 +60,44 @@ type Filter = BedState | 'All';
     }
 
     @if (picked(); as bed) {
-      <aside class="card panel" aria-label="Bed">
-        <header>
-          <h2>Bed {{ bed.code }}</h2>
-          <button type="button" class="btn ghost small" (click)="picked.set(null)">Close</button>
-        </header>
+      <hms-popup [heading]="'Bed ' + bed.code" [about]="wardName(bed.wardId) + (bed.room ? ' · room ' + bed.room : '')" [mark]="bed.state === 'Occupied' ? '●' : '○'"
+                 [action]="settable(bed) ? 'Save' : ''" [back]="settable(bed) ? 'Cancel' : 'Close'" [blocked]="next === bed.state"
+                 [error]="error()" [busy]="busy()" (done)="save(bed)" (closed)="shut()">
         <dl>
-          <dt>Ward</dt><dd>{{ wardName(bed.wardId) }}@if (bed.room) { · room {{ bed.room }} }</dd>
           <dt>Bed type</dt><dd>{{ bed.bedType }} · {{ money(bed.dailyCharge) }} a day</dd>
           <dt>State</dt><dd>{{ label(bed.state) }}@if (bed.stateNote) { · {{ bed.stateNote }} }</dd>
           @if (bed.stateChangedAt) { <dt>Changed</dt><dd>{{ when(bed.stateChangedAt) }}@if (bed.stateChangedBy) { by {{ bed.stateChangedBy }} }</dd> }
-        </dl>
-        @if (bed.patient; as p) {
-          <dl>
+          @if (bed.patient; as p) {
             <dt>Patient</dt><dd>{{ p.name }} · {{ p.uhid }} · {{ p.gender }}@if (p.age !== null) {, {{ p.age }} y}</dd>
             <dt>Admission</dt><dd>{{ p.number }} · {{ when(p.admittedAt) }}</dd>
             <dt>Doctor</dt><dd>{{ p.doctor }}</dd>
-          </dl>
-          <a class="btn secondary" [href]="admissionUrl(p.admissionId)">Open the admission</a>
+          }
+        </dl>
+        @if (bed.patient; as p) {
+          <a class="btn" [href]="admissionUrl(p.admissionId)">Open the admission</a>
         } @else if (bed.state === 'Occupied') {
           <p class="muted">A patient is in this bed.</p>
         } @else if (change) {
-          <form (ngSubmit)="save(bed)">
-            <fieldset class="states">
-              <legend>Set the bed to</legend>
-              @for (s of manual; track s) {
-                <label class="check"><input type="radio" name="state" [value]="s" [(ngModel)]="next" /> {{ label(s) }}</label>
-              }
-            </fieldset>
-            @if (next === 'Blocked') {
-              <label class="field">Reason
-                <input name="note" [(ngModel)]="note" maxlength="200" placeholder="e.g. under repair" />
-                @if (errs()['note']) { <small>{{ errs()['note'] }}</small> }
-              </label>
-            }
-            <button class="btn" [disabled]="busy() || next === bed.state">Save</button>
-          </form>
+          <div class="field"><span>Set the bed to</span>
+            <div class="pills" role="radiogroup" aria-label="Set the bed to">
+              @for (s of manual; track s) { <label class="pill"><input type="radio" name="state" [value]="s" [(ngModel)]="next" /> {{ label(s) }}</label> }
+            </div>
+          </div>
+          @if (next === 'Blocked') {
+            <label class="field">Reason
+              <input name="note" [(ngModel)]="note" maxlength="200" placeholder="e.g. under repair" />
+              @if (errs()['note']) { <small class="field-error">{{ errs()['note'] }}</small> }
+            </label>
+          }
         }
-      </aside>
+      </hms-popup>
     }
   `,
   styles: `
     .totals { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
-    .pill { border: 1px solid var(--hms-border, #e5e7eb); background: #fff; border-radius: 999px; padding: .35rem .8rem; font: inherit; cursor: pointer; }
-    .pill.on { border-color: var(--hms-primary); box-shadow: inset 0 0 0 1px var(--hms-primary); }
-    .pill b { margin-right: .2rem; }
+    .totals .pill { border: 1px solid var(--hms-border, #e5e7eb); background: #fff; border-radius: 999px; padding: .35rem .8rem; font: inherit; cursor: pointer; }
+    .totals .pill.on { border-color: var(--hms-primary); box-shadow: inset 0 0 0 1px var(--hms-primary); }
+    .totals .pill b { margin-right: .2rem; }
     .ward { margin-bottom: 1.5rem; }
     .ward header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
     .ward h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
@@ -122,16 +117,9 @@ type Filter = BedState | 'All';
     .bed.blocked { border-color: #d1d5db; background: #f3f4f6; }
     .bed.blocked em { color: #4b5563; }
     .bed.picked { outline: 2px solid var(--hms-primary); outline-offset: 1px; }
-    .panel { position: fixed; right: 1rem; bottom: 1rem; width: min(22rem, calc(100vw - 2rem)); display: grid; gap: .6rem; box-shadow: 0 8px 30px rgba(0,0,0,.15); z-index: 5; }
-    .panel header { display: flex; justify-content: space-between; align-items: center; }
-    .panel h2 { margin: 0; font-size: 1.1rem; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; margin: 0; }
     dt { color: var(--hms-muted, #6b7280); }
     dd { margin: 0; }
-    form { display: grid; gap: .6rem; }
-    .states { display: flex; gap: .4rem 1rem; flex-wrap: wrap; border: 1px solid var(--hms-border, #e5e7eb); border-radius: 6px; padding: .5rem .75rem; }
-    .check { display: flex; gap: .4rem; align-items: center; }
-    .check input { width: auto; }
   `,
 })
 export class Board implements OnInit {
@@ -228,7 +216,17 @@ export class Board implements OnInit {
     this.picked.set(bed);
     this.next = bed.state === 'Free' ? 'Cleaning' : 'Free';
     this.note = bed.state === 'Blocked' ? (bed.stateNote ?? '') : '';
+    this.error.set('');
     this.errs.set({});
+  }
+
+  protected settable(bed: Bed): boolean {
+    return this.change && !bed.patient && bed.state !== 'Occupied';
+  }
+
+  protected shut(): void {
+    this.error.set('');
+    this.picked.set(null);
   }
 
   protected async save(bed: Bed): Promise<void> {
@@ -237,11 +235,13 @@ export class Board implements OnInit {
     this.errs.set({});
     try {
       await this.api.setState(bed.id, this.next, this.next === 'Blocked' ? this.note.trim() || null : null);
+      this.picked.set(null);
       await this.load(true);
     } catch (e) {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set(problem(fields));
       } else {
         this.error.set(messageOf(e));
       }

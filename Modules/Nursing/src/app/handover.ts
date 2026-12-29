@@ -2,33 +2,35 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
+import { problem } from '../../../../Shared/problem';
 import { fieldErrors, Handover, NursingApi, shiftLabel, Shift, whenText } from './nursing-api';
 import { WardChoice, WardSelect } from './ward-choice';
 
 @Component({
   selector: 'hms-handover',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, WardSelect],
+  imports: [FormsModule, RouterLink, WardSelect, Popup],
   template: `
     <div class="page-head">
       <h1>Shift handover</h1>
       <a routerLink="/" class="muted">← Nurse's station</a>
     </div>
-    <div class="bar"><hms-ward-select (changedChange)="load()" /></div>
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    <div class="bar">
+      <hms-ward-select (changedChange)="load()" />
+      @if (canWrite && choice.wardId()) { <button type="button" class="btn" (click)="start()">Write handover</button> }
+    </div>
+    @if (error() && !open()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
-    @if (canWrite) {
-      <form class="card form" (ngSubmit)="save()">
-        <label class="field">{{ editing() ? 'Change your handover' : 'Handover for this shift' }}
-          <textarea name="summary" [(ngModel)]="summary" rows="6" maxlength="4000"
+    @if (open()) {
+      <hms-popup size="wide" mark="✎" [heading]="editing() ? 'Change your handover' : 'Handover for this shift'" [about]="choice.nameOf(choice.wardId())" [action]="editing() ? 'Save' : 'Save handover'"
+                 [error]="error()" [busy]="busy()" (done)="save()" (closed)="reset()">
+        <label class="field">What the next shift must know
+          <textarea name="summary" [(ngModel)]="summary" rows="9" maxlength="4000"
             placeholder="Patients to watch, doses due soon, pending tests, new admissions, anything the next shift must do"></textarea>
-          @if (errs()['summary']) { <small>{{ errs()['summary'] }}</small> }
+          @if (errs()['summary']) { <small class="field-error">{{ errs()['summary'] }}</small> }
         </label>
-        <div class="act">
-          @if (editing()) { <button type="button" class="btn secondary" (click)="reset()">Cancel</button> }
-          <button class="btn" [disabled]="busy()">{{ editing() ? 'Save' : 'Write handover' }}</button>
-        </div>
-      </form>
+      </hms-popup>
     }
 
     @for (h of items(); track h.id) {
@@ -53,22 +55,22 @@ import { WardChoice, WardSelect } from './ward-choice';
     }
   `,
   styles: `
-    .bar { margin-bottom: 1rem; }
-    .form { display: grid; gap: .6rem; margin-bottom: 1rem; }
+    .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1rem; margin-bottom: 1rem; }
     .card { margin-bottom: .75rem; }
     .top { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
     .tag.open { background: #fef3c7; color: #92400e; }
-    p { white-space: pre-line; margin: .5rem 0; }
+    article p { white-space: pre-line; margin: .5rem 0; }
     .small { font-size: .85rem; }
     .act { display: flex; justify-content: flex-end; gap: .5rem; }
   `,
 })
 export class HandoverPage {
   private readonly api = inject(NursingApi);
-  private readonly choice = inject(WardChoice);
+  protected readonly choice = inject(WardChoice);
 
   protected readonly canWrite = this.api.isNurse();
   protected readonly items = signal<Handover[]>([]);
+  protected readonly open = signal(false);
   protected readonly editing = signal('');
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
@@ -88,14 +90,23 @@ export class HandoverPage {
     return shiftLabel(s);
   }
 
+  protected start(): void {
+    this.reset();
+    this.open.set(true);
+  }
+
   protected edit(h: Handover): void {
+    this.reset();
     this.editing.set(h.id);
     this.summary = h.summary;
+    this.open.set(true);
   }
 
   protected reset(): void {
+    this.open.set(false);
     this.editing.set('');
     this.summary = '';
+    this.error.set('');
     this.errs.set({});
   }
 
@@ -144,6 +155,7 @@ export class HandoverPage {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set(problem(fields));
       } else {
         this.error.set(messageOf(e));
       }

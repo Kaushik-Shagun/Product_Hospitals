@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
 import { fieldErrors, orderText, RequestLine, RequestTarget, RoundApi, TARGETS, WardOrder, WardRequest, whenText } from './round-api';
 
 interface Pick {
@@ -12,11 +13,11 @@ interface Pick {
 @Component({
   selector: 'hms-ward-requests',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, Popup],
   template: `
     <section class="card">
       <div class="bar"><h2>Pharmacy and tests</h2>
-        @if (canSend() && !open()) {
+        @if (canSend()) {
           <div class="act">
             @for (t of targets; track t.value) {
               <button type="button" class="btn secondary" (click)="start(t.value)">Send to {{ t.label }}</button>
@@ -24,48 +25,45 @@ interface Pick {
           </div>
         }
       </div>
-      @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+      @if (error() && !cancelling()) { <p class="alert error" role="alert">{{ error() }}</p> }
 
       @if (open(); as target) {
-        <form class="form" (ngSubmit)="send(target)">
-          <p class="muted">
-            @if (target === 'Pharmacy') { Choose the medicines to supply and how many units of each. }
-            @else { Choose the test orders for {{ target }}. The desk picks the matching tests from its list. }
-          </p>
+        <hms-popup size="wide" mark="→" [heading]="'Send to ' + target" [about]="target === 'Pharmacy' ? 'Choose the medicines and how many units of each.' : 'Choose the test orders. The desk picks the matching tests from its list.'"
+                   [action]="'Send to ' + target" [error]="messages().join(' ')" [busy]="busy()" (done)="send(target)" (closed)="open.set(null)">
           @for (p of picks(); track p.order.id) {
-            <label class="pick">
-              <input type="checkbox" [name]="'c' + p.order.id" [(ngModel)]="p.chosen" />
-              <span class="grow">{{ describe(p.order) }}</span>
-              @if (target === 'Pharmacy') {
-                <input type="number" class="qty" [name]="'q' + p.order.id" [(ngModel)]="p.quantity" min="1" max="1000" placeholder="Units"
-                       [attr.aria-label]="'Units of ' + p.order.text" />
+            <div class="pick" [class.on]="p.chosen">
+              <label class="tick"><input type="checkbox" [name]="'c' + p.order.id" [(ngModel)]="p.chosen" /> {{ describe(p.order) }}</label>
+              @if (target === 'Pharmacy' && p.chosen) {
+                <label class="field units">Units<input type="number" [name]="'q' + p.order.id" [(ngModel)]="p.quantity" min="1" max="1000" [attr.aria-label]="'Units of ' + p.order.text" /></label>
               }
-            </label>
+            </div>
           } @empty {
             <p class="muted">No active {{ target === 'Pharmacy' ? 'medicine' : 'test' }} orders. Add the order first, or write what is needed below.</p>
           }
-          <div class="row">
-            <label class="field grow">Anything else
-              <input name="extra" [(ngModel)]="extra" maxlength="300" [placeholder]="target === 'Pharmacy' ? 'e.g. IV set, 2 cannulas' : 'e.g. Chest X-ray PA view'" />
+          <div class="form">
+            <label class="field" [class.full]="target !== 'Pharmacy'">Anything else
+              <input name="extra" [(ngModel)]="extra" maxlength="300" [placeholder]="target === 'Pharmacy' ? 'e.g. IV set' : 'e.g. Chest X-ray PA view'" autocomplete="off" />
             </label>
             @if (target === 'Pharmacy') {
               <label class="field">Units
                 <input type="number" name="extraQty" [(ngModel)]="extraQty" min="1" max="1000" />
               </label>
             }
-          </div>
-          <div class="row">
-            <label class="field grow">Note
-              <input name="note" [(ngModel)]="note" maxlength="300" placeholder="e.g. patient fasting from midnight" />
+            <label class="field full">Note
+              <input name="note" [(ngModel)]="note" maxlength="300" placeholder="e.g. patient fasting from midnight" autocomplete="off" />
             </label>
-            <label class="check"><input type="checkbox" name="urgent" [(ngModel)]="urgent" /> Urgent</label>
+            <label class="tick full"><input type="checkbox" name="urgent" [(ngModel)]="urgent" /> Urgent</label>
           </div>
-          @for (m of messages(); track m) { <small class="why">{{ m }}</small> }
-          <div class="act">
-            <button type="button" class="btn secondary" (click)="open.set(null)">Close</button>
-            <button class="btn" [disabled]="busy()">Send to {{ target }}</button>
-          </div>
-        </form>
+        </hms-popup>
+      }
+
+      @if (cancelling(); as r) {
+        <hms-popup mark="!" heading="Cancel this request" [about]="'Sent to ' + r.target + ' ' + when(r.sentAt)" action="Cancel request" back="Keep it" [danger]="true"
+                   [error]="error()" [busy]="busy()" (done)="cancel(r)" (closed)="keep()">
+          <label class="field">Reason (optional)
+            <input name="why" [(ngModel)]="cancelReason" maxlength="200" placeholder="e.g. sent twice" autocomplete="off" />
+          </label>
+        </hms-popup>
       }
 
       <table class="list">
@@ -89,15 +87,7 @@ interface Pick {
                 }
               </td>
               <td class="end">
-                @if (r.status === 'Sent' && canSend()) {
-                  @if (cancelling() === r.id) {
-                    <input [(ngModel)]="cancelReason" name="why" maxlength="200" placeholder="Reason (optional)" aria-label="Reason for cancelling" />
-                    <button type="button" class="btn danger" [disabled]="busy()" (click)="cancel(r)">Cancel request</button>
-                    <button type="button" class="btn ghost" (click)="cancelling.set('')">Keep</button>
-                  } @else {
-                    <button type="button" class="btn ghost" (click)="cancelling.set(r.id); cancelReason = ''">Cancel</button>
-                  }
-                }
+                @if (r.status === 'Sent' && canSend()) { <button type="button" class="btn ghost" (click)="askCancel(r)">Cancel</button> }
               </td>
             </tr>
           } @empty {
@@ -111,21 +101,14 @@ interface Pick {
     .card { margin-bottom: 1rem; }
     h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
     .bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
-    .form { display: grid; gap: .5rem; margin-bottom: 1rem; }
-    .pick { display: flex; gap: .6rem; align-items: center; }
-    .pick input[type='checkbox'], .check input { width: auto; }
-    .grow { flex: 1; }
-    .qty { width: 6rem; }
-    .row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
-    .row .field { flex: 1 1 8rem; }
-    .row .grow { flex: 3 1 16rem; }
-    .check { display: flex; gap: .4rem; align-items: center; }
+    .pick { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; padding: .4rem .9rem; border: 2px solid var(--hms-border); border-radius: 12px; }
+    .pick.on { border-color: var(--hms-primary); background: var(--hms-tint); }
+    .pick .tick { flex: 1 1 14rem; }
+    .units { grid-template-columns: auto 7rem; align-items: center; }
     .act { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
     .end { text-align: right; white-space: nowrap; }
-    .end input { width: 12rem; }
     .flag { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: .75rem; }
     .dim { color: var(--hms-muted, #6b7280); }
-    .why { color: #b91c1c; }
   `,
 })
 export class WardRequests implements OnInit {
@@ -139,7 +122,7 @@ export class WardRequests implements OnInit {
   protected readonly requests = signal<WardRequest[]>([]);
   protected readonly open = signal<RequestTarget | null>(null);
   protected readonly picks = signal<Pick[]>([]);
-  protected readonly cancelling = signal('');
+  protected readonly cancelling = signal<WardRequest | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly messages = signal<string[]>([]);
@@ -202,13 +185,24 @@ export class WardRequests implements OnInit {
     }
   }
 
+  protected askCancel(r: WardRequest): void {
+    this.cancelReason = '';
+    this.error.set('');
+    this.cancelling.set(r);
+  }
+
+  protected keep(): void {
+    this.error.set('');
+    this.cancelling.set(null);
+  }
+
   protected async cancel(r: WardRequest): Promise<void> {
     this.busy.set(true);
     this.error.set('');
     try {
       const done = await this.api.cancelRequest(this.admissionId(), r.id, this.cancelReason.trim() || null);
       this.requests.set(this.requests().map((x) => (x.id === done.id ? done : x)));
-      this.cancelling.set('');
+      this.cancelling.set(null);
     } catch (e) {
       this.error.set(messageOf(e));
     } finally {

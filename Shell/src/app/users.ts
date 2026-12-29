@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { AuthService, findModule, messageOf, SUBSCRIBABLE_MODULES } from '@kaushik-shagun/hms-core';
 import { firstValueFrom } from 'rxjs';
+import { Popup } from '../../../Shared/popup';
 
 interface ModuleRole {
   module: string;
@@ -31,6 +32,13 @@ interface StaffUser {
   mfaEnabled?: boolean;
 }
 
+interface Question {
+  heading: string;
+  text: string;
+  action: string;
+  run: () => Promise<void>;
+}
+
 interface Draft {
   id: string | null;
   userName: string;
@@ -56,58 +64,56 @@ const ROLE_LABELS: Record<string, string> = { incharge: 'nurse in charge' };
 @Component({
   selector: 'hms-users',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, Popup],
   template: `
     <div class="head">
       <h1>Staff users</h1>
       <button type="button" (click)="startNew()">Add user</button>
     </div>
 
-    @if (error()) {
+    @if (error() && !draft() && !question()) {
       <p class="error" role="alert">{{ error() }}</p>
     }
     @if (secret(); as s) {
-      <div class="secret" role="status">
-        Temporary password for <strong>{{ s.userName }}</strong>: <code>{{ s.password }}</code>
-        <br />Give it to them privately. They must change it at first sign-in. It will not be shown again.
-        <button type="button" class="link" (click)="secret.set(null)">Done</button>
-      </div>
+      <hms-popup mark="✓" heading="Temporary password" [about]="'For ' + s.userName" action="I have noted it" [firm]="true" (done)="secret.set(null)">
+        <code>{{ s.password }}</code>
+        <p>Give it to them privately. They must change it at first sign-in. It will not be shown again.</p>
+      </hms-popup>
+    }
+
+    @if (question(); as q) {
+      <hms-popup mark="!" [heading]="q.heading" [action]="q.action" [danger]="true" [error]="error()" [busy]="busy()" (done)="q.run()" (closed)="shut()">
+        <p>{{ q.text }}</p>
+      </hms-popup>
     }
 
     @if (draft(); as d) {
-      <form class="card" (ngSubmit)="save()">
-        <h2>{{ d.id ? 'Edit user' : 'New user' }}</h2>
-        <div class="row">
-          <label>Name <input name="displayName" [(ngModel)]="d.displayName" required /></label>
-          <label>Sign-in (email or mobile) <input name="userName" [(ngModel)]="d.userName" [disabled]="!!d.id" required /></label>
-        </div>
-        <div class="row">
-          <label>Email <input name="email" type="email" [(ngModel)]="d.email" /></label>
-          <label>Mobile <input name="phone" type="tel" [(ngModel)]="d.phone" /></label>
+      <hms-popup size="wide" [mark]="d.id ? '✎' : '+'" [heading]="d.id ? 'Change user' : 'Add user'" [about]="d.id ? d.userName : 'They get a temporary password to sign in with.'" [action]="d.id ? 'Save user' : 'Add user'"
+                 [error]="error()" [busy]="busy()" (done)="save()" (closed)="shut()">
+        <div class="form">
+          <label class="field">Name<input name="displayName" [(ngModel)]="d.displayName" autocomplete="off" /></label>
+          <label class="field">Sign-in (email or mobile)<input name="userName" [(ngModel)]="d.userName" [disabled]="!!d.id" autocomplete="off" /></label>
+          <label class="field">Email<input name="email" type="email" [(ngModel)]="d.email" autocomplete="off" /></label>
+          <label class="field">Mobile<input name="phone" type="tel" [(ngModel)]="d.phone" autocomplete="off" /></label>
         </div>
         @for (dep of departments(); track dep.code) {
-        <fieldset>
-          <legend>{{ departments().length > 1 ? dep.name + ' (' + dep.code + ')' : 'Access by module' }}</legend>
-          @for (m of dep.modules; track m) {
-            <label class="module">
-              <span>{{ label(m) }}</span>
-              <select [name]="'role-' + dep.code + '-' + m" [(ngModel)]="d.roles[key(dep.code, m)]">
-                <option value="">No access</option>
-                @for (r of rolesFor(m); track r) {
-                  <option [value]="r">{{ roleName(r) }}</option>
-                }
-              </select>
-            </label>
-          }
-        </fieldset>
+          <section>
+            <h3>{{ departments().length > 1 ? dep.name + ' (' + dep.code + ')' : 'What they can open' }}</h3>
+            <div class="form">
+              @for (m of dep.modules; track m) {
+                <label class="field">{{ label(m) }}
+                  <select [name]="'role-' + dep.code + '-' + m" [(ngModel)]="d.roles[key(dep.code, m)]">
+                    <option value="">No access</option>
+                    @for (r of rolesFor(m); track r) { <option [value]="r">{{ roleName(r) }}</option> }
+                  </select>
+                </label>
+              }
+            </div>
+          </section>
         } @empty {
           <p class="muted">No unit is open for sign-in yet.</p>
         }
-        <div class="actions">
-          <button type="submit" [disabled]="busy()">Save</button>
-          <button type="button" class="secondary" (click)="draft.set(null)">Cancel</button>
-        </div>
-      </form>
+      </hms-popup>
     }
 
     <table>
@@ -145,30 +151,22 @@ const ROLE_LABELS: Record<string, string> = { incharge: 'nurse in charge' };
   styles: `
     .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
     h1 { margin: 0; color: var(--hms-secondary); }
-    h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+    h3 { margin: 0 0 .7rem; font-size: 1.05rem; color: var(--hms-secondary); }
+    section { padding-top: 1.1rem; border-top: 1px solid var(--hms-border); }
     button { padding: .5rem .9rem; border: 0; border-radius: 8px; background: var(--hms-primary); color: var(--hms-on-primary); font: inherit; cursor: pointer; }
-    button.secondary { background: #e5e7eb; color: var(--hms-text); }
     button.link { background: none; color: var(--hms-primary-text); padding: 0 .4rem; }
     button:disabled { opacity: .6; }
-    .card { background: #fff; border: 1px solid var(--hms-border); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; display: grid; gap: .75rem; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-    label { display: grid; gap: .25rem; font-size: .9rem; }
-    input, select { padding: .5rem .6rem; border: 1px solid var(--hms-border); border-radius: 8px; font: inherit; }
-    fieldset { border: 1px solid var(--hms-border); border-radius: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem .75rem; }
-    .module { grid-template-columns: 1fr 1fr; align-items: center; }
-    .actions { display: flex; gap: .5rem; }
+    input, select { width: 100%; padding: .5rem .6rem; border: 1px solid var(--hms-border); border-radius: 8px; font: inherit; }
     table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--hms-border); border-radius: 12px; overflow: hidden; }
     th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(--hms-border); font-size: .9rem; }
     th { background: #f1f5f9; font-weight: 600; }
     tr.inactive td { color: var(--hms-muted); }
     .row-actions { white-space: nowrap; text-align: right; }
-    legend { font-weight: 600; padding: 0 .3rem; }
     .muted { color: var(--hms-muted); }
     .tag { background: #e0e7ff; color: #3730a3; font-size: .7rem; padding: .1rem .4rem; border-radius: 4px; margin-left: .3rem; }
     .error { background: #fee2e2; color: #991b1b; padding: .6rem .75rem; border-radius: 8px; }
-    .secret { background: #fef3c7; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1rem; line-height: 1.6; }
-    code { background: #fff; padding: .1rem .35rem; border-radius: 4px; font-size: 1rem; }
-    @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+    code { justify-self: start; padding: .5rem 1rem; border: 2px solid var(--hms-primary); border-radius: 12px; background: var(--hms-tint); font-size: 1.3rem; overflow-wrap: anywhere; user-select: all; }
+    @media (max-width: 720px) { table { display: block; overflow-x: auto; } }
   `,
 })
 export class Users implements OnInit {
@@ -180,6 +178,7 @@ export class Users implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly draft = signal<Draft | null>(null);
+  protected readonly question = signal<Question | null>(null);
   protected readonly secret = signal<{ userName: string; password: string } | null>(null);
 
   protected readonly departments = signal<StaffDepartment[]>([]);
@@ -219,11 +218,19 @@ export class Users implements OnInit {
     return u.moduleRoles.map((r) => `${many && r.department ? r.department + ' · ' : ''}${this.label(r.module)}: ${this.roleName(r.role)}`).join(', ') || 'No access';
   }
 
+  protected shut(): void {
+    this.error.set('');
+    this.draft.set(null);
+    this.question.set(null);
+  }
+
   protected startNew(): void {
+    this.error.set('');
     this.draft.set({ id: null, userName: '', displayName: '', email: '', phone: '', roles: this.emptyRoles() });
   }
 
   protected edit(u: StaffUser): void {
+    this.error.set('');
     const roles = this.emptyRoles();
     for (const r of u.moduleRoles) {
       roles[this.key(r.department ?? 'MAIN', r.module)] = r.role;
@@ -261,21 +268,34 @@ export class Users implements OnInit {
     await this.act(() => firstValueFrom(this.http.post(`/api/identity/users/${u.id}/${active ? 'enable' : 'disable'}`, null)));
   }
 
-  protected async resetPassword(u: StaffUser): Promise<void> {
-    if (!confirm(`Reset the password for ${u.displayName}? They will be signed out everywhere.`)) {
-      return;
-    }
-    await this.act(async () => {
-      const result = await firstValueFrom(this.http.post<{ temporaryPassword: string }>(`/api/identity/users/${u.id}/reset-password`, null));
-      this.secret.set({ userName: u.userName, password: result.temporaryPassword });
+  protected resetPassword(u: StaffUser): void {
+    this.ask({
+      heading: 'Reset password',
+      text: `${u.displayName} will be signed out everywhere and gets a new temporary password.`,
+      action: 'Reset password',
+      run: () => this.act(async () => {
+        const result = await firstValueFrom(this.http.post<{ temporaryPassword: string }>(`/api/identity/users/${u.id}/reset-password`, null));
+        this.question.set(null);
+        this.secret.set({ userName: u.userName, password: result.temporaryPassword });
+      }),
     });
   }
 
-  protected async resetMfa(u: StaffUser): Promise<void> {
-    if (!confirm(`Reset two-step sign-in for ${u.displayName}? They will be signed out everywhere and can sign in with their password, then set up the app again.`)) {
-      return;
-    }
-    await this.act(() => firstValueFrom(this.http.post(`/api/identity/users/${u.id}/reset-mfa`, null)));
+  protected resetMfa(u: StaffUser): void {
+    this.ask({
+      heading: 'Reset two-step sign-in',
+      text: `${u.displayName} will be signed out everywhere and can sign in with their password, then set up the app again.`,
+      action: 'Reset two-step',
+      run: () => this.act(async () => {
+        await firstValueFrom(this.http.post(`/api/identity/users/${u.id}/reset-mfa`, null));
+        this.question.set(null);
+      }),
+    });
+  }
+
+  private ask(question: Question): void {
+    this.error.set('');
+    this.question.set(question);
   }
 
   private async act(action: () => Promise<unknown>): Promise<void> {

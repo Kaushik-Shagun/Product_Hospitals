@@ -1,0 +1,9 @@
+@use '@kaushik-shagun/hms-ui/styles/pages';
+@use './popup';
+
+@media screen and (max-width: 720px) {
+  table.list {
+    display: block;
+    overflow-x: auto;
+  }
+}

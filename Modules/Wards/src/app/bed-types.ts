@@ -1,57 +1,54 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { inr, messageOf } from '@kaushik-shagun/hms-core';
+import { Popup } from '../../../../Shared/popup';
+import { problem } from '../../../../Shared/problem';
 import { BedType, BedTypeInput, fieldErrors, IpdApi } from './ipd-api';
 import { Tabs } from './tabs';
 
 @Component({
   selector: 'hms-bed-types',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Tabs],
+  imports: [FormsModule, Popup, Tabs],
   template: `
     <div class="page-head">
       <h1>Bed types</h1>
-      @if (editing() === null) { <button type="button" class="btn" (click)="start(null)">Add bed type</button> }
+      <button type="button" class="btn" (click)="start(null)">Add bed type</button>
     </div>
     <hms-tabs />
     <p class="muted">Each bed has a type, and the type sets the charge per day on the patient's bill.</p>
-    @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+    @if (error() && editing() === null) { <p class="alert error" role="alert">{{ error() }}</p> }
 
     @if (editing() !== null) {
-      <form class="card form" (ngSubmit)="save()">
-        <div class="row">
+      <hms-popup [mark]="editing() ? '✎' : '+'" [heading]="editing() ? 'Change bed type' : 'Add bed type'" about="The type sets the charge per day on the patient's bill." action="Save bed type"
+                 [error]="error()" [busy]="busy()" (done)="save()" (closed)="shut()">
+        <div class="form">
           <label class="field">Code
-            <input name="code" [(ngModel)]="d.code" maxlength="8" placeholder="e.g. GEN" autofocus />
-            @if (errs()['code']) { <small>{{ errs()['code'] }}</small> }
+            <input name="code" [(ngModel)]="d.code" maxlength="8" placeholder="e.g. GEN" autocomplete="off" />
+            @if (errs()['code']) { <small class="field-error">{{ errs()['code'] }}</small> }
           </label>
-          <label class="field grow">Name
-            <input name="name" [(ngModel)]="d.name" maxlength="100" placeholder="e.g. General ward bed" />
-            @if (errs()['name']) { <small>{{ errs()['name'] }}</small> }
+          <label class="field">Name
+            <input name="name" [(ngModel)]="d.name" maxlength="100" placeholder="e.g. General ward bed" autocomplete="off" />
+            @if (errs()['name']) { <small class="field-error">{{ errs()['name'] }}</small> }
           </label>
-        </div>
-        <div class="row">
-          <label class="field">Charge per day (₹)
+          <label class="field">Charge per day ₹
             <input name="dailyCharge" type="number" min="1" step="0.01" [(ngModel)]="d.dailyCharge" />
-            @if (errs()['dailyCharge']) { <small>{{ errs()['dailyCharge'] }}</small> }
+            @if (errs()['dailyCharge']) { <small class="field-error">{{ errs()['dailyCharge'] }}</small> }
           </label>
           <label class="field">GST
             <select name="gstRate" [(ngModel)]="d.gstRate">
               <option [ngValue]="null">Not set</option>
               @for (r of rates; track r) { <option [ngValue]="r">{{ r }}%</option> }
             </select>
-            @if (errs()['gstRate']) { <small>{{ errs()['gstRate'] }}</small> }
+            @if (errs()['gstRate']) { <small class="field-error">{{ errs()['gstRate'] }}</small> }
           </label>
-          <label class="field">Suggested deposit (₹)
+          <label class="field full">Suggested deposit ₹
             <input name="suggestedDeposit" type="number" min="1" step="0.01" [(ngModel)]="d.suggestedDeposit" placeholder="optional" />
-            @if (errs()['suggestedDeposit']) { <small>{{ errs()['suggestedDeposit'] }}</small> }
+            @if (errs()['suggestedDeposit']) { <small class="field-error">{{ errs()['suggestedDeposit'] }}</small> }
           </label>
+          @if (editing()) { <label class="tick full"><input type="checkbox" name="active" [(ngModel)]="d.isActive" /> In use</label> }
         </div>
-        @if (editing()) { <label class="check"><input type="checkbox" name="active" [(ngModel)]="d.isActive" /> In use</label> }
-        <div class="act">
-          <button type="button" class="btn secondary" (click)="editing.set(null)">Close</button>
-          <button class="btn" [disabled]="busy()">Save bed type</button>
-        </div>
-      </form>
+      </hms-popup>
     }
 
     <table class="list">
@@ -72,13 +69,6 @@ import { Tabs } from './tabs';
     </table>
   `,
   styles: `
-    .form { display: grid; gap: .6rem; max-width: 48rem; margin-bottom: 1rem; }
-    .row { display: flex; gap: .75rem; flex-wrap: wrap; }
-    .row .field { flex: 1 1 10rem; }
-    .row .grow { flex: 3 1 16rem; }
-    .check { display: flex; gap: .4rem; align-items: center; }
-    .check input { width: auto; }
-    .act { display: flex; gap: .5rem; justify-content: flex-end; }
     .num { text-align: right; }
   `,
 })
@@ -112,8 +102,14 @@ export class BedTypes implements OnInit {
     this.d = t
       ? { code: t.code, name: t.name, dailyCharge: t.dailyCharge, gstRate: t.gstRate, suggestedDeposit: t.suggestedDeposit, isActive: t.isActive }
       : this.blank();
+    this.error.set('');
     this.errs.set({});
     this.editing.set(t ? t.id : '');
+  }
+
+  protected shut(): void {
+    this.error.set('');
+    this.editing.set(null);
   }
 
   protected async save(): Promise<void> {
@@ -129,6 +125,7 @@ export class BedTypes implements OnInit {
       const fields = fieldErrors(e);
       if (fields) {
         this.errs.set(fields);
+        this.error.set(problem(fields));
       } else {
         this.error.set(messageOf(e));
       }
